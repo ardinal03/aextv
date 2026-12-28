@@ -8,16 +8,12 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.os.CountDownTimer;
-import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowManager;
-import android.view.inputmethod.EditorInfo;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -29,10 +25,6 @@ import android.widget.TextView;
 public final class AexDialog {
     public interface OnPickListener {
         void onPick(int index);
-    }
-
-    public interface OnPasswordListener {
-        void onSubmit(String password);
     }
 
     public interface MessageFormatter {
@@ -158,130 +150,6 @@ public final class AexDialog {
         dlg.show();
         final View defaultFocus = destructive ? cancelBtn : okBtn;
         defaultFocus.post(new Runnable() { @Override public void run() { defaultFocus.requestFocus(); } });
-    }
-
-    public static void showPasswordModal(
-            final Context ctx,
-            String ssid,
-            final OnPasswordListener onSubmit) {
-        if (!RootShell.isUiAlive(ctx)) return;
-
-        final Dialog dlg = createModal(ctx, 480);
-        LinearLayout card = buildCard(ctx, ssid,
-                AexStrings.t("Enter Wi-Fi password (8–63 characters)",
-                        "Masukkan sandi Wi-Fi (8–63 karakter)"));
-
-        final EditText input = new EditText(ctx);
-        input.setSingleLine(true);
-        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setTextColor(SettingsTheme.TEXT_PRIMARY);
-        input.setHintTextColor(SettingsTheme.TEXT_MUTED);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        input.setHint(AexStrings.t("Password", "Sandi Wi-Fi"));
-        input.setPadding(SettingsTheme.dp(ctx, 14), SettingsTheme.dp(ctx, 12),
-                SettingsTheme.dp(ctx, 14), SettingsTheme.dp(ctx, 12));
-
-        final Drawable inIdle = SettingsTheme.surfaceCardBg(ctx, false);
-        final Drawable inFocus = SettingsTheme.surfaceCardBg(ctx, true);
-        input.setBackground(inIdle);
-        input.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                input.setBackground(hasFocus ? inFocus : inIdle);
-            }
-        });
-
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.topMargin = SettingsTheme.dp(ctx, 4);
-        ilp.bottomMargin = SettingsTheme.dp(ctx, 14);
-        card.addView(input, ilp);
-
-        final boolean[] visible = new boolean[]{false};
-        LinearLayout btnBar = new LinearLayout(ctx);
-        btnBar.setOrientation(LinearLayout.HORIZONTAL);
-        btnBar.setGravity(Gravity.CENTER_VERTICAL);
-
-        final TextView toggleBtn = makeButton(ctx, AexStrings.t("Show", "Lihat"), false, false, null);
-        toggleBtn.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                visible[0] = !visible[0];
-                input.setInputType(InputType.TYPE_CLASS_TEXT | (visible[0]
-                        ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
-                        : InputType.TYPE_TEXT_VARIATION_PASSWORD));
-                input.setSelection(input.getText() != null ? input.getText().length() : 0);
-                toggleBtn.setText(visible[0]
-                        ? AexStrings.t("Hide", "Sembunyikan")
-                        : AexStrings.t("Show", "Lihat"));
-            }
-        });
-        btnBar.addView(toggleBtn);
-
-        View spacer = new View(ctx);
-        btnBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-
-        TextView cancelBtn = makeButton(ctx, AexStrings.t("Cancel", "Batal"), false, false,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { dlg.dismiss(); }
-                });
-        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        clp.rightMargin = SettingsTheme.dp(ctx, 10);
-        btnBar.addView(cancelBtn, clp);
-
-        final Runnable submitAction = new Runnable() {
-            @Override
-            public void run() {
-                String pass = input.getText() != null ? input.getText().toString() : "";
-                dlg.dismiss();
-                if (onSubmit != null) onSubmit.onSubmit(pass);
-            }
-        };
-
-        TextView connectBtn = makeButton(ctx, AexStrings.t("Connect", "Sambungkan"), true, false,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { submitAction.run(); }
-                });
-        input.setId(0x7B3000);
-        toggleBtn.setId(0x7B3001);
-        cancelBtn.setId(0x7B3002);
-        connectBtn.setId(0x7B3003);
-        input.setNextFocusDownId(0x7B3003);
-        input.setNextFocusUpId(0x7B3000);
-        toggleBtn.setNextFocusUpId(0x7B3000);
-        toggleBtn.setNextFocusDownId(0x7B3001);
-        toggleBtn.setNextFocusLeftId(0x7B3001);
-        toggleBtn.setNextFocusRightId(0x7B3002);
-        cancelBtn.setNextFocusUpId(0x7B3000);
-        cancelBtn.setNextFocusDownId(0x7B3002);
-        cancelBtn.setNextFocusLeftId(0x7B3001);
-        cancelBtn.setNextFocusRightId(0x7B3003);
-        connectBtn.setNextFocusUpId(0x7B3000);
-        connectBtn.setNextFocusDownId(0x7B3003);
-        connectBtn.setNextFocusLeftId(0x7B3002);
-        connectBtn.setNextFocusRightId(0x7B3003);
-        btnBar.addView(connectBtn);
-        card.addView(btnBar);
-
-        input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    connectBtn.requestFocus();
-                    return true;
-                }
-                return false;
-            }
-        });
-
-        dlg.setContentView(card);
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
-        }
-        dlg.show();
-        input.post(new Runnable() { @Override public void run() { input.requestFocus(); } });
     }
 
     public static void showCountdownRevert(

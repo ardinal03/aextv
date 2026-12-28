@@ -13,12 +13,14 @@
 | `apps/aex-launcher/src/.../AexIcons.java` | `[ACTIVE]` | Zero-asset Canvas vector icons (Wi-Fi, Settings, Memory, Power) |
 | `apps/aex-launcher/src/.../AexLang.java` | `[ACTIVE]` | Shared EN/ID helper reading `persist.sys.aex_lang` |
 | `apps/aex-launcher/src/.../SystemStats.java` | `[ACTIVE]` | Bilingual network/IP/RAM/storage helpers + clean async `su` runner |
-| `apps/aex-settings/AndroidManifest.xml` | `[ACTIVE]` | System Settings app (`com.aex.tv.settings`, v2.1, `ACTION_SETTINGS`, `largeHeap=false`) |
-| `apps/aex-settings/src/.../SettingsActivity.java` | `[ACTIVE]` | Deterministic D-pad engine (`dispatchKeyEvent` + Focus Parking View + `isRendering` guard) |
+| `apps/aex-settings/AndroidManifest.xml` | `[ACTIVE]` | System Settings app (`com.aex.tv.settings`, v2.2, `ACTION_SETTINGS`, `largeHeap=false`) |
+| `apps/aex-settings/src/.../SettingsActivity.java` | `[ACTIVE]` | Deterministic D-pad engine (`dispatchKeyEvent` + Focus Parking + `runFocusSafeSlotUpdate`) |
 | `apps/aex-settings/src/.../SettingsTheme.java` | `[ACTIVE]` | tvOS floating minimalist rows, cached focus drawables, visual toggle switches, vector icons |
-| `apps/aex-settings/src/.../AexDialog.java` | `[ACTIVE]` | 100% custom AEX Midnight TV modals (picker, confirm, Wi-Fi password w/ show/hide, 10s countdown) |
+| `apps/aex-settings/src/.../AexDialog.java` | `[ACTIVE]` | Custom AEX Midnight TV modals (picker, confirm, 10s countdown) with clamped D-pad focus |
+| `apps/aex-settings/src/.../NetworkIcons.java` | `[ACTIVE]` | Crisp vector Canvas icons: 4-level Wi-Fi signal arcs, padlock, Ethernet LAN & glowing dot |
+| `apps/aex-settings/src/.../NetworkModals.java` | `[ACTIVE]` | Inline-validated Wi-Fi password modal, Add Hidden Network modal, Connection Details modal |
 | `apps/aex-settings/src/.../OverscanOverlay.java` | `[ACTIVE]` | Full-screen live interactive HDMI overscan adjuster (cyan corner guides, 90%–100% remote arrows) |
-| `apps/aex-settings/src/.../NetworkSection.java` | `[ACTIVE]` | Visual Wi-Fi toggle, in-place async `dumpsys wifi` slot (no focus loss), custom password modal |
+| `apps/aex-settings/src/.../NetworkSection.java` | `[ACTIVE]` | Live BroadcastReceiver Wi-Fi/Ethernet engine, Hero Cards, Saved networks, vector signal & in-place slot |
 | `apps/aex-settings/src/.../DisplaySection.java` | `[ACTIVE]` | Full Amlogic HDMI switch (`display/mode` + `freescale_mode` + `window_axis`) + 10s revert & live overscan |
 | `apps/aex-settings/src/.../AppsSection.java` | `[ACTIVE]` | Async package loader with real app icons, exit-code checked actions & destructive confirms |
 | `apps/aex-settings/src/.../SystemSection.java` | `[ACTIVE]` | Instant live Timezone (`service call alarm 3`), persistent ADB Wi-Fi switch, EN/ID, Root & Power modals |

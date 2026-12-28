@@ -79,7 +79,10 @@ public class SettingsActivity extends Activity {
             }
         };
 
-        networkSection = new NetworkSection(this, refreshCurrent, onAsyncRowsUpdated);
+        networkSection = new NetworkSection(this, refreshCurrent, new NetworkSection.Host() {
+            @Override public boolean isTabActive() { return activeIndex == 0; }
+            @Override public void runFocusSafeSlotUpdate(Runnable updater) { SettingsActivity.this.runFocusSafeSlotUpdate(updater); }
+        });
         displaySection = new DisplaySection(this, refreshCurrent);
         appsSection = new AppsSection(this, refreshCurrent, onAsyncRowsUpdated);
         systemSection = new SystemSection(this, refreshCurrent, onLangChanged);
@@ -93,6 +96,18 @@ public class SettingsActivity extends Activity {
                 @Override public void run() { navItems[0].requestFocus(); }
             });
         }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (networkSection != null) networkSection.onStart();
+    }
+
+    @Override
+    protected void onStop() {
+        if (networkSection != null) networkSection.onStop();
+        super.onStop();
     }
 
     @Override
@@ -495,6 +510,38 @@ public class SettingsActivity extends Activity {
                 navItems[activeIndex].requestFocus();
             } else {
                 contentScroll.scrollTo(0, 0);
+            }
+        } finally {
+            isRendering = false;
+            updateNavStyles();
+        }
+    }
+
+    /** Updates an inner slot (e.g. async Wi-Fi scan list) without EVER losing or jumping focus. */
+    void runFocusSafeSlotUpdate(Runnable updater) {
+        if (isFinishing() || isDestroyed() || contentPane == null || isRendering) return;
+        isRendering = true;
+        try {
+            View curFocus = getCurrentFocus();
+            int focusedSidebarIdx = findSidebarIndex(curFocus);
+            int focusedContentRank = findContentRowIndex(curFocus);
+            int savedScrollY = contentScroll.getScrollY();
+
+            sidebarList.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            if (focusedContentRank >= 0 && focusParkingView != null) {
+                focusParkingView.requestFocus();
+            }
+
+            updater.run();
+            wireContentFocusLocks();
+            sidebarList.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+
+            if (focusedContentRank >= 0 && !currentContentRows.isEmpty()) {
+                int targetIdx = Math.min(focusedContentRank, currentContentRows.size() - 1);
+                contentScroll.scrollTo(0, savedScrollY);
+                currentContentRows.get(targetIdx).requestFocus();
+            } else if (focusedSidebarIdx >= 0 && navItems[activeIndex] != null) {
+                navItems[activeIndex].requestFocus();
             }
         } finally {
             isRendering = false;
