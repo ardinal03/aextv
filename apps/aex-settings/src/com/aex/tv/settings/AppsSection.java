@@ -16,7 +16,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
-/** Installed application manager: Open, Force Stop, Clear Cache/Data, Uninstall. */
+/**
+ * Hardened installed application manager:
+ * - Strict package-name validation before any root command
+ * - Protects core AEX OS apps from accidental self-stop / data wipe
+ * - Confirmation dialogs before Clear Data & Uninstall
+ */
 public final class AppsSection {
     private final Context ctx;
     private final PackageManager pm;
@@ -107,34 +112,46 @@ public final class AppsSection {
         }
     }
 
+    private boolean isProtectedAexCore(String pkg) {
+        return "com.aex.tv.settings".equals(pkg) || "com.aex.tv.launcher".equals(pkg);
+    }
+
     private void showAppActions(final String label, final String pkg, boolean isSys) {
+        if (!RootShell.isValidPackageName(pkg)) return;
+
         final List<String> items = new ArrayList<String>();
         final List<Runnable> actions = new ArrayList<Runnable>();
+        final boolean protectedCore = isProtectedAexCore(pkg);
 
         final Intent launch = pm.getLaunchIntentForPackage(pkg);
-        if (launch != null) {
+        if (launch != null && !"com.aex.tv.settings".equals(pkg)) {
             items.add(AexStrings.t("Open App", "Buka Aplikasi"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    ctx.startActivity(launch);
+                    try {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        ctx.startActivity(launch);
+                    } catch (Throwable ignored) {}
                 }
             });
         }
 
-        items.add(AexStrings.t("Force Stop", "Paksa Berhenti"));
-        actions.add(new Runnable() {
-            @Override
-            public void run() {
-                RootShell.execAsync("am force-stop " + pkg, new RootShell.Callback() {
-                    @Override
-                    public void onResult(int code, String out) {
-                        Toast.makeText(ctx, label + " " + AexStrings.t("stopped", "dihentikan"), Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        });
+        if (!protectedCore) {
+            items.add(AexStrings.t("Force Stop", "Paksa Berhenti"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    RootShell.execAsync("am force-stop " + pkg, new RootShell.Callback() {
+                        @Override
+                        public void onResult(int code, String out) {
+                            if (!RootShell.isUiAlive(ctx)) return;
+                            Toast.makeText(ctx, label + " " + AexStrings.t("stopped", "dihentikan"), Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
+        }
 
         items.add(AexStrings.t("Clear Cache", "Hapus Cache"));
         actions.add(new Runnable() {
@@ -144,37 +161,62 @@ public final class AppsSection {
                         new RootShell.Callback() {
                             @Override
                             public void onResult(int code, String out) {
+                                if (!RootShell.isUiAlive(ctx)) return;
                                 Toast.makeText(ctx, AexStrings.t("Cache cleared", "Cache dibersihkan"), Toast.LENGTH_SHORT).show();
                             }
                         });
             }
         });
 
-        items.add(AexStrings.t("Clear Data", "Hapus Data"));
-        actions.add(new Runnable() {
-            @Override
-            public void run() {
-                RootShell.execAsync("pm clear " + pkg, new RootShell.Callback() {
-                    @Override
-                    public void onResult(int code, String out) {
-                        Toast.makeText(ctx, AexStrings.t("Data cleared", "Data dibersihkan"), Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        });
+        if (!protectedCore) {
+            items.add(AexStrings.t("Clear Data", "Hapus Data"));
+            actions.add(new Runnable() {
+                @Override
+                public void run() {
+                    confirmAction(
+                            AexStrings.t("Clear App Data?", "Hapus Data Aplikasi?"),
+                            AexStrings.t("All saved accounts and settings for " + label + " will be erased.",
+                                    "Semua data dan pengaturan tersimpan milik " + label + " akan dihapus."),
+                            AexStrings.t("Clear Data", "Hapus Data"),
+                            new Runnable() {
+                                @Override
+                                public void run() {
+                                    RootShell.execAsync("pm clear " + pkg, new RootShell.Callback() {
+                                        @Override
+                                        public void onResult(int code, String out) {
+                                            if (!RootShell.isUiAlive(ctx)) return;
+                                            Toast.makeText(ctx, AexStrings.t("Data cleared", "Data dibersihkan"), Toast.LENGTH_SHORT).show();
+                                        }
+                                    });
+                                }
+                            });
+                }
+            });
+        }
 
         if (!isSys) {
             items.add(AexStrings.t("Uninstall", "Hapus Aplikasi"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
-                    RootShell.execAsync("pm uninstall " + pkg, new RootShell.Callback() {
-                        @Override
-                        public void onResult(int code, String out) {
-                            Toast.makeText(ctx, label + " " + AexStrings.t("uninstalled", "dihapus"), Toast.LENGTH_SHORT).show();
-                            onRefresh.run();
-                        }
-                    });
+                    confirmAction(
+                            AexStrings.t("Uninstall App?", "Hapus Aplikasi?"),
+                            AexStrings.t("Remove " + label + " from this STB?",
+                                    "Hapus " + label + " dari STB ini?"),
+                            AexStrings.t("Uninstall", "Hapus"),
+                            new Runnable() {
+                                @Override
+                                public void run() {
+                                    RootShell.execAsync("pm uninstall " + pkg, new RootShell.Callback() {
+                                        @Override
+                                        public void onResult(int code, String out) {
+                                            if (!RootShell.isUiAlive(ctx)) return;
+                                            Toast.makeText(ctx, label + " " + AexStrings.t("uninstalled", "dihapus"), Toast.LENGTH_SHORT).show();
+                                            onRefresh.run();
+                                        }
+                                    });
+                                }
+                            });
                 }
             });
         }
@@ -187,6 +229,20 @@ public final class AppsSection {
                         actions.get(which).run();
                     }
                 })
+                .show();
+    }
+
+    private void confirmAction(String title, String message, String confirmLabel, final Runnable onConfirm) {
+        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setMessage(message)
+                .setPositiveButton(confirmLabel, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        onConfirm.run();
+                    }
+                })
+                .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
                 .show();
     }
 }

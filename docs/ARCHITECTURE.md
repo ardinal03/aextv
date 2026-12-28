@@ -4,8 +4,8 @@
 ```
 +-------------------------------------------------------------------+
 |  AEX TV UI Layer (minSdk 23, pure Android SDK, zero bloat)        |
-|   - AEX Launcher (com.aex.tv.launcher)  [37 KB, HOME]             |
-|   - AEX Settings (com.aex.tv.settings)  [41 KB, ACTION_SETTINGS]  |
+|   - AEX Launcher (com.aex.tv.launcher)  [37 KB, v2.2, HOME]       |
+|   - AEX Settings (com.aex.tv.settings)  [45 KB, v1.1, SETTINGS]   |
 |   - AEXTube      (com.aextube.tv)       [6 MB, IPTV/Streaming]    |
 +-------------------------------------------------------------------+
 |  OS Services & Runtime Layer (/system)                            |
@@ -21,13 +21,15 @@
 ```
 
 ## 2. Native AEX Root (`aexsu` / `aexsud`)
-- Single statically-linked ARMv7a binary built with NDK r28c (`--target=armv7a-linux-androideabi23 -static`), zero Android 6 linker warnings.
-- Boot startup: `/system/bin/loader.sh` spawns `/system/xbin/aexsud` as `uid=0` listening on `/dev/aexsu.sock` (`0666`).
-- Client (`su` / `aexsu`) transfers `stdin`/`stdout`/`stderr` FDs via `SCM_RIGHTS` and command payload; daemon authenticates caller UID via kernel `SO_PEERCRED` (unforgeable).
-- Policy file `/data/misc/aexsu/policy`:
-  - `0` = Disabled (only `uid 0`, `uid 1000`, and AEX OS apps `com.aex.tv.settings` / `com.aex.tv.launcher` allowed for OS management).
+- Single statically-linked ARMv7a binary built with NDK r28c (`--target=armv7a-linux-androideabi23 -static`, 257 KB), zero Android 6 linker warnings.
+- Boot startup: `/system/bin/loader.sh` spawns `/system/xbin/aexsud` as `uid=0` listening on `/dev/aexsu.sock` (`0666`, `SOCK_CLOEXEC`) with PID tracking at `/dev/aexsu.pid` for clean atomic daemon replacement.
+- Client (`su` / `aexsu`) transfers `stdin`/`stdout`/`stderr` FDs via `SCM_RIGHTS` (bounds-checked + 5s handshake timeout + `EINTR` safe); daemon authenticates caller UID via kernel `SO_PEERCRED` and verifies AEX core packages via root/system-owned `/data/system/packages.list` (`debuggable=0`).
+- Worker resets `SIGCHLD` to `SIG_DFL` and clears supplementary groups (`setgroups`) before spawning `/system/bin/sh`, guaranteeing accurate command exit code propagation.
+- Policy file `/data/misc/aexsu/policy` (`0:0`, `0644`):
+  - `0` = Disabled (only `uid 0`, `uid 1000`, and AEX OS core apps allowed for OS management).
   - `1` = **ADB & OS Only** (default — adds `uid 2000` ADB shell).
   - `2` = All Apps.
+- Display persistence files `/data/misc/aexsu/{display_mode,window_axis}` are restored automatically at boot by `/system/bin/loader.sh`.
 
 ## 3. Bilingual EN/ID Synchronization
 - Primary strings: **English (`en`)**; initial default on STB: **Bahasa Indonesia (`id`)**.

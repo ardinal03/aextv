@@ -152,13 +152,29 @@ if [ ! -e /data/misc/adb/adb_keys ] && [ -n "$ADB_KEY_LINE" ]; then
 fi
 
 mkdir -p /data/misc/aexsu
+chown 0:0 /data/misc/aexsu
+chmod 755 /data/misc/aexsu
 if [ ! -e /data/misc/aexsu/policy ]; then
     echo 1 > /data/misc/aexsu/policy
+    chown 0:0 /data/misc/aexsu/policy
     chmod 644 /data/misc/aexsu/policy
 fi
 
 if [ -z "\$(getprop persist.sys.aex_lang)" ]; then
     setprop persist.sys.aex_lang id
+fi
+
+# Restore saved HDMI display mode & overscan axis if present
+if [ -f /data/misc/aexsu/display_mode ]; then
+    DMODE="\$(cat /data/misc/aexsu/display_mode 2>/dev/null)"
+    [ -n "\$DMODE" ] && echo "\$DMODE" > /sys/class/display/mode 2>/dev/null
+fi
+if [ -f /data/misc/aexsu/window_axis ]; then
+    WAXIS="\$(cat /data/misc/aexsu/window_axis 2>/dev/null)"
+    if [ -n "\$WAXIS" ]; then
+        echo "\$WAXIS" > /sys/class/graphics/fb0/window_axis 2>/dev/null
+        echo 0x10001 > /sys/class/graphics/fb0/free_scale 2>/dev/null
+    fi
 fi
 
 MARK=/data/local/AEX_SETUP_DONE
@@ -170,6 +186,9 @@ if [ ! -e \$MARK ]; then
     settings put global device_name "AEX TV"
     touch \$MARK
 fi
+
+pm grant com.aex.tv.settings android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
+pm grant com.aex.tv.settings android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
 
 /system/xbin/aexsud
 EOF

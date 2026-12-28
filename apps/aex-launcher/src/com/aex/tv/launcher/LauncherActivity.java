@@ -56,7 +56,7 @@ public class LauncherActivity extends Activity {
     private boolean hasRequestedInitialFocus = false;
 
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm", Locale.US);
-    private final SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, dd MMM", Locale.US);
+    private SimpleDateFormat dateFmt = new SimpleDateFormat("EEE, dd MMM", Locale.US);
 
     private final Runnable clockTicker = new Runnable() {
         @Override
@@ -84,6 +84,8 @@ public class LauncherActivity extends Activity {
         @Override
         public void onReceive(Context context, Intent intent) {
             AexLang.refresh();
+            updateDateLocale();
+            updateClockAndWifi();
             reloadApps();
         }
     };
@@ -96,6 +98,7 @@ public class LauncherActivity extends Activity {
 
         setContentView(buildRootLayout());
         registerReceivers();
+        updateDateLocale();
         updateClockAndWifi();
         reloadApps();
     }
@@ -103,9 +106,16 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        AexLang.refresh();
+        updateDateLocale();
         updateClockAndWifi();
         handler.removeCallbacks(clockTicker);
         handler.postDelayed(clockTicker, 15000);
+    }
+
+    private void updateDateLocale() {
+        Locale loc = AexLang.isIndonesian() ? new Locale("id", "ID") : Locale.US;
+        dateFmt = new SimpleDateFormat("EEE, dd MMM", loc);
     }
 
     @Override
@@ -322,6 +332,7 @@ public class LauncherActivity extends Activity {
     }
 
     private void updateClockAndWifi() {
+        if (isFinishing() || isDestroyed()) return;
         Date now = new Date();
         if (clockView != null) clockView.setText(timeFmt.format(now));
         if (dateView != null) dateView.setText(dateFmt.format(now));
@@ -343,13 +354,14 @@ public class LauncherActivity extends Activity {
     }
 
     private void reloadApps() {
+        if (isFinishing() || isDestroyed() || gridContainer == null) return;
         List<AppEntry> apps = repo.loadApps(false);
         gridContainer.removeAllViews();
         firstCard = null;
 
         if (apps.isEmpty()) {
             TextView empty = new TextView(this);
-            empty.setText("Belum ada aplikasi terpasang.");
+            empty.setText(AexLang.t("No applications installed.", "Belum ada aplikasi terpasang."));
             empty.setTextColor(AexTheme.TEXT_MUTED);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
             gridContainer.addView(empty);
@@ -389,7 +401,8 @@ public class LauncherActivity extends Activity {
                         public void onClick(View v) {
                             if (!repo.launchApp(entry)) {
                                 Toast.makeText(LauncherActivity.this,
-                                        "Gagal membuka " + entry.label, Toast.LENGTH_SHORT).show();
+                                        AexLang.t("Failed to open ", "Gagal membuka ") + entry.label,
+                                        Toast.LENGTH_SHORT).show();
                             }
                         }
                     });
@@ -502,8 +515,10 @@ public class LauncherActivity extends Activity {
         actions.add(new Runnable() {
             @Override
             public void run() {
-                Toast.makeText(LauncherActivity.this, AexLang.t("Restarting STB...", "Me-restart STB..."), Toast.LENGTH_SHORT).show();
-                SystemStats.runSuCommand("reboot");
+                confirmPowerAction(
+                        AexLang.t("Restart STB?", "Restart STB?"),
+                        AexLang.t("Restarting STB...", "Me-restart STB..."),
+                        "reboot");
             }
         });
 
@@ -511,8 +526,10 @@ public class LauncherActivity extends Activity {
         actions.add(new Runnable() {
             @Override
             public void run() {
-                Toast.makeText(LauncherActivity.this, AexLang.t("Powering off...", "Mematikan STB..."), Toast.LENGTH_SHORT).show();
-                SystemStats.runSuCommand("reboot -p");
+                confirmPowerAction(
+                        AexLang.t("Power Off STB?", "Matikan STB?"),
+                        AexLang.t("Powering off...", "Mematikan STB..."),
+                        "reboot -p");
             }
         });
 
@@ -545,12 +562,22 @@ public class LauncherActivity extends Activity {
 
         labels.add(AexLang.t("Restart STB", "Restart STB"));
         actions.add(new Runnable() {
-            @Override public void run() { SystemStats.runSuCommand("reboot"); }
+            @Override public void run() {
+                confirmPowerAction(
+                        AexLang.t("Restart STB?", "Restart STB?"),
+                        AexLang.t("Restarting STB...", "Me-restart STB..."),
+                        "reboot");
+            }
         });
 
         labels.add(AexLang.t("Power Off", "Matikan STB"));
         actions.add(new Runnable() {
-            @Override public void run() { SystemStats.runSuCommand("reboot -p"); }
+            @Override public void run() {
+                confirmPowerAction(
+                        AexLang.t("Power Off STB?", "Matikan STB?"),
+                        AexLang.t("Powering off...", "Mematikan STB..."),
+                        "reboot -p");
+            }
         });
 
         new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
@@ -561,6 +588,21 @@ public class LauncherActivity extends Activity {
                         actions.get(which).run();
                     }
                 })
+                .show();
+    }
+
+    private void confirmPowerAction(String title, final String toastMsg, final String cmd) {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(title)
+                .setMessage(AexLang.t("Confirm power action on this STB.", "Konfirmasi aksi daya pada STB ini."))
+                .setPositiveButton(AexLang.t("Confirm", "Lanjutkan"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        Toast.makeText(LauncherActivity.this, toastMsg, Toast.LENGTH_SHORT).show();
+                        SystemStats.runSuCommand(cmd);
+                    }
+                })
+                .setNegativeButton(AexLang.t("Cancel", "Batal"), null)
                 .show();
     }
 }

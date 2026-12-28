@@ -8,6 +8,8 @@ import android.net.wifi.ScanResult;
 import android.net.wifi.WifiConfiguration;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -21,11 +23,31 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Network & Wi-Fi settings panel with live scan, connect, forget, and IP details. */
+/**
+ * Hardened Network & Wi-Fi settings panel:
+ * - Live scan via WifiManager + root wpa_cli fallback (works even if Android 6 Location is off)
+ * - Validated WPA-PSK password escaping & length checks
+ * - Confirmation dialogs before forgetting networks
+ */
 public final class NetworkSection {
+    private static final class WifiEntry {
+        final String ssid;
+        final int rssi;
+        final boolean secured;
+
+        WifiEntry(String ssid, int rssi, boolean secured) {
+            this.ssid = ssid;
+            this.rssi = rssi;
+            this.secured = secured;
+        }
+    }
+
     private final Context ctx;
     private final WifiManager wifi;
     private final Runnable onRefresh;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private List<WifiEntry> fallbackEntries = new ArrayList<WifiEntry>();
+    private boolean fallbackFetchInFlight = false;
 
     public NetworkSection(Context ctx, Runnable onRefresh) {
         this.ctx = ctx;
@@ -45,7 +67,6 @@ public final class NetworkSection {
         String currentSsid = cleanSsid(info != null ? info.getSSID() : null);
         boolean connected = enabled && info != null && info.getNetworkId() != -1 && !currentSsid.isEmpty();
 
-        // Wi-Fi Power toggle
         container.addView(SettingsTheme.actionRow(
                 ctx,
                 "Wi-Fi",
@@ -64,7 +85,7 @@ public final class NetworkSection {
                                 !enabled ? AexStrings.t("Enabling Wi-Fi...", "Mengaktifkan Wi-Fi...")
                                         : AexStrings.t("Disabling Wi-Fi...", "Mematikan Wi-Fi..."),
                                 Toast.LENGTH_SHORT).show();
-                        v.postDelayed(onRefresh, 1200);
+                        handler.postDelayed(safeRefresh(), 1300);
                     }
                 }));
 
@@ -101,37 +122,19 @@ public final class NetworkSection {
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        wifi.startScan();
-                        Toast.makeText(ctx, AexStrings.t("Scanning...", "Memindai..."), Toast.LENGTH_SHORT).show();
-                        v.postDelayed(onRefresh, 1500);
+                        triggerScan();
                     }
                 }));
 
         container.addView(SettingsTheme.groupHeader(ctx,
                 AexStrings.t("AVAILABLE NETWORKS", "JARINGAN TERSEDIA")));
 
-        List<ScanResult> raw = null;
-        try {
-            raw = wifi.getScanResults();
-        } catch (Throwable ignored) {}
-
-        Map<String, ScanResult> dedup = new LinkedHashMap<String, ScanResult>();
-        if (raw != null) {
-            Collections.sort(raw, new Comparator<ScanResult>() {
-                @Override
-                public int compare(ScanResult a, ScanResult b) {
-                    return Integer.compare(b.level, a.level);
-                }
-            });
-            for (ScanResult sr : raw) {
-                if (sr == null || sr.SSID == null) continue;
-                String s = sr.SSID.trim();
-                if (s.isEmpty() || s.equals(currentSsid)) continue;
-                if (!dedup.containsKey(s)) dedup.put(s, sr);
-            }
+        List<WifiEntry> entries = collectNetworks(currentSsid);
+        if (entries.isEmpty() && !fallbackFetchInFlight) {
+            fetchWpaCliFallback(false);
         }
 
-        if (dedup.isEmpty()) {
+        if (entries.isEmpty()) {
             container.addView(SettingsTheme.actionRow(
                     ctx,
                     AexStrings.t("No other networks found", "Tidak ada jaringan lain ditemukan"),
@@ -139,35 +142,115 @@ public final class NetworkSection {
                     null,
                     SettingsTheme.TEXT_MUTED,
                     new View.OnClickListener() {
-                        @Override public void onClick(View v) { wifi.startScan(); v.postDelayed(onRefresh, 1500); }
+                        @Override public void onClick(View v) { triggerScan(); }
                     }));
             return;
         }
 
-        for (final ScanResult sr : dedup.values()) {
-            final boolean secured = isSecured(sr.capabilities);
-            int level = WifiManager.calculateSignalLevel(sr.level, 4);
+        for (final WifiEntry entry : entries) {
+            int level = WifiManager.calculateSignalLevel(entry.rssi, 4);
             String sig = (level >= 3 ? "████" : level == 2 ? "███░" : level == 1 ? "██░░" : "█░░░")
-                    + (secured ? "  WPA" : "  OPEN");
+                    + (entry.secured ? "  WPA" : "  OPEN");
 
             container.addView(SettingsTheme.actionRow(
                     ctx,
-                    sr.SSID,
-                    secured ? AexStrings.t("Secured network", "Dilindungi sandi")
+                    entry.ssid,
+                    entry.secured ? AexStrings.t("Secured network", "Dilindungi sandi")
                             : AexStrings.t("Open network", "Jaringan terbuka"),
                     sig,
                     SettingsTheme.ACCENT_BLUE,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            if (secured) {
-                                promptPasswordAndConnect(sr.SSID);
+                            if (entry.secured) {
+                                promptPasswordAndConnect(entry.ssid);
                             } else {
-                                connectWifi(sr.SSID, null);
+                                connectWifi(entry.ssid, null);
                             }
                         }
                     }));
         }
+    }
+
+    private void triggerScan() {
+        try {
+            wifi.startScan();
+        } catch (Throwable ignored) {}
+        Toast.makeText(ctx, AexStrings.t("Scanning...", "Memindai..."), Toast.LENGTH_SHORT).show();
+        fetchWpaCliFallback(true);
+    }
+
+    private List<WifiEntry> collectNetworks(String currentSsid) {
+        Map<String, WifiEntry> dedup = new LinkedHashMap<String, WifiEntry>();
+        List<WifiEntry> all = new ArrayList<WifiEntry>();
+
+        try {
+            List<ScanResult> raw = wifi.getScanResults();
+            if (raw != null) {
+                for (ScanResult sr : raw) {
+                    if (sr == null || sr.SSID == null) continue;
+                    String s = sr.SSID.trim();
+                    if (s.isEmpty() || s.equals(currentSsid)) continue;
+                    all.add(new WifiEntry(s, sr.level, isSecured(sr.capabilities)));
+                }
+            }
+        } catch (Throwable ignored) {}
+
+        if (all.isEmpty() && !fallbackEntries.isEmpty()) {
+            for (WifiEntry fe : fallbackEntries) {
+                if (!fe.ssid.equals(currentSsid)) all.add(fe);
+            }
+        }
+
+        Collections.sort(all, new Comparator<WifiEntry>() {
+            @Override
+            public int compare(WifiEntry a, WifiEntry b) {
+                return Integer.compare(b.rssi, a.rssi);
+            }
+        });
+        for (WifiEntry e : all) {
+            if (!dedup.containsKey(e.ssid)) dedup.put(e.ssid, e);
+        }
+        return new ArrayList<WifiEntry>(dedup.values());
+    }
+
+    private void fetchWpaCliFallback(boolean activeScan) {
+        if (fallbackFetchInFlight) return;
+        fallbackFetchInFlight = true;
+        String cmd = activeScan
+                ? "wpa_cli -i wlan0 scan >/dev/null 2>&1; sleep 1; wpa_cli -i wlan0 scan_results 2>/dev/null"
+                : "wpa_cli -i wlan0 scan_results 2>/dev/null";
+        RootShell.execAsync(cmd, new RootShell.Callback() {
+            @Override
+            public void onResult(int code, String out) {
+                fallbackFetchInFlight = false;
+                if (!RootShell.isUiAlive(ctx)) return;
+                List<WifiEntry> parsed = parseWpaScanResults(out);
+                if (!parsed.isEmpty()) {
+                    fallbackEntries = parsed;
+                    onRefresh.run();
+                } else if (activeScan) {
+                    onRefresh.run();
+                }
+            }
+        });
+    }
+
+    private static List<WifiEntry> parseWpaScanResults(String out) {
+        List<WifiEntry> list = new ArrayList<WifiEntry>();
+        if (out == null || out.isEmpty()) return list;
+        String[] lines = out.split("\n");
+        for (String line : lines) {
+            if (line == null || line.startsWith("bssid")) continue;
+            String[] cols = line.split("\t");
+            if (cols.length < 5) continue;
+            String ssid = cols[4].trim();
+            if (ssid.isEmpty() || ssid.startsWith("\\x00")) continue;
+            int rssi = -80;
+            try { rssi = Integer.parseInt(cols[2].trim()); } catch (Throwable ignored) {}
+            list.add(new WifiEntry(ssid, rssi, isSecured(cols[3])));
+        }
+        return list;
     }
 
     private void showConnectedMenu(final String ssid, final int netId) {
@@ -182,21 +265,36 @@ public final class NetworkSection {
                     public void onClick(DialogInterface dialog, int which) {
                         if (which == 0) {
                             wifi.disconnect();
+                            handler.postDelayed(safeRefresh(), 800);
                         } else {
-                            wifi.disconnect();
-                            wifi.removeNetwork(netId);
-                            wifi.saveConfiguration();
+                            confirmForget(ssid, netId);
                         }
-                        onRefresh.run();
                     }
                 })
+                .show();
+    }
+
+    private void confirmForget(final String ssid, final int netId) {
+        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(AexStrings.t("Forget Network?", "Lupakan Jaringan?"))
+                .setMessage(AexStrings.t("Remove saved password for ", "Hapus sandi tersimpan untuk ") + ssid + "?")
+                .setPositiveButton(AexStrings.t("Forget", "Lupakan"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        wifi.disconnect();
+                        wifi.removeNetwork(netId);
+                        wifi.saveConfiguration();
+                        handler.postDelayed(safeRefresh(), 800);
+                    }
+                })
+                .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
                 .show();
     }
 
     private void promptPasswordAndConnect(final String ssid) {
         final EditText input = new EditText(ctx);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-        input.setHint(AexStrings.t("Enter Wi-Fi password", "Masukkan sandi Wi-Fi"));
+        input.setHint(AexStrings.t("Enter Wi-Fi password (min 8 chars)", "Masukkan sandi Wi-Fi (min 8 karakter)"));
 
         new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(ssid)
@@ -205,6 +303,12 @@ public final class NetworkSection {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         String pass = input.getText() != null ? input.getText().toString() : "";
+                        if (pass.length() < 8 || pass.length() > 63) {
+                            Toast.makeText(ctx,
+                                    AexStrings.t("Password must be 8–63 characters", "Sandi harus 8–63 karakter"),
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
                         connectWifi(ssid, pass);
                     }
                 })
@@ -214,20 +318,20 @@ public final class NetworkSection {
 
     private void connectWifi(String ssid, String password) {
         try {
-            // Remove any stale config for the same SSID first
+            String quotedSsid = quoteWifiString(ssid);
             List<WifiConfiguration> existing = wifi.getConfiguredNetworks();
             if (existing != null) {
                 for (WifiConfiguration c : existing) {
-                    if (c.SSID != null && c.SSID.equals("\"" + ssid + "\"")) {
+                    if (c.SSID != null && c.SSID.equals(quotedSsid)) {
                         wifi.removeNetwork(c.networkId);
                     }
                 }
             }
 
             WifiConfiguration cfg = new WifiConfiguration();
-            cfg.SSID = "\"" + ssid + "\"";
+            cfg.SSID = quotedSsid;
             if (password != null && !password.isEmpty()) {
-                cfg.preSharedKey = "\"" + password + "\"";
+                cfg.preSharedKey = quoteWifiString(password);
                 cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.WPA_PSK);
             } else {
                 cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
@@ -245,11 +349,25 @@ public final class NetworkSection {
             wifi.saveConfiguration();
             Toast.makeText(ctx, AexStrings.t("Connecting to ", "Menyambungkan ke ") + ssid + "...",
                     Toast.LENGTH_SHORT).show();
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(onRefresh, 3000);
+            handler.postDelayed(safeRefresh(), 3000);
         } catch (Throwable e) {
             Toast.makeText(ctx, AexStrings.t("Wi-Fi error: ", "Gagal Wi-Fi: ") + e.getMessage(),
                     Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private Runnable safeRefresh() {
+        return new Runnable() {
+            @Override
+            public void run() {
+                if (RootShell.isUiAlive(ctx)) onRefresh.run();
+            }
+        };
+    }
+
+    private static String quoteWifiString(String raw) {
+        String escaped = raw.replace("\\", "\\\\").replace("\"", "\\\"");
+        return "\"" + escaped + "\"";
     }
 
     private static boolean isSecured(String caps) {

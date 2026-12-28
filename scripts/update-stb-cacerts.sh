@@ -43,6 +43,7 @@ chown -R 0:0 /system/etc/security/cacerts/
 chmod 644 /system/etc/security/cacerts/*
 rm -f /sdcard/cacerts_2026.tar
 sync
+mount -o remount,ro /system
 '"
 
 echo "[4/4] Verifying ISRG Root X1 & GTS Root R1 on STB and restarting AEXTube..."

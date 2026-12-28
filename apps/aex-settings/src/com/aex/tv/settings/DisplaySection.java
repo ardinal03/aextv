@@ -3,6 +3,7 @@ package com.aex.tv.settings;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.os.CountDownTimer;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Toast;
@@ -12,7 +13,12 @@ import java.io.FileReader;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Amlogic HDMI Display resolution & screen scale (overscan) controls. */
+/**
+ * Hardened Amlogic HDMI Display resolution & overscan controls:
+ * - Strict mode/axis validation against shell injection
+ * - 10-second auto-revert confirmation dialog so unsupported TV modes never leave a blank screen
+ * - Boot persistence via /data/misc/aexsu/{display_mode,window_axis} + ubootenv properties
+ */
 public final class DisplaySection {
     private final Context ctx;
     private final Runnable onRefresh;
@@ -62,7 +68,7 @@ public final class DisplaySection {
                 }));
     }
 
-    private void showResolutionPicker(final List<String> modes, String current) {
+    private void showResolutionPicker(final List<String> modes, final String current) {
         if (modes.isEmpty()) {
             modes.add("1080p60hz");
             modes.add("720p60hz");
@@ -80,21 +86,112 @@ public final class DisplaySection {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         final String selected = modes.get(which);
-                        String cmd = "echo " + selected + " > /sys/class/display/mode"
-                                + "; setprop ubootenv.var.outputmode " + selected
-                                + "; setprop ubootenv.var.hdmimode " + selected;
-                        RootShell.execAsync(cmd, new RootShell.Callback() {
-                            @Override
-                            public void onResult(int code, String out) {
-                                Toast.makeText(ctx,
-                                        AexStrings.t("Resolution set to ", "Resolusi diubah ke ") + selected,
-                                        Toast.LENGTH_SHORT).show();
-                                onRefresh.run();
-                            }
-                        });
+                        if (selected.equals(current)) return;
+                        if (!RootShell.isValidDisplayMode(selected)) {
+                            Toast.makeText(ctx, AexStrings.t("Invalid display mode", "Mode tampilan tidak valid"),
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        applyTemporaryMode(selected, current);
                     }
                 })
                 .show();
+    }
+
+    private void applyTemporaryMode(final String newMode, final String prevMode) {
+        RootShell.execAsync("echo " + newMode + " > /sys/class/display/mode", new RootShell.Callback() {
+            @Override
+            public void onResult(int code, String out) {
+                if (!RootShell.isUiAlive(ctx)) return;
+                showRevertSafetyDialog(newMode, prevMode);
+            }
+        });
+    }
+
+    private void showRevertSafetyDialog(final String newMode, final String prevMode) {
+        final boolean[] decided = new boolean[]{false};
+        final AlertDialog dlg = new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setTitle(AexStrings.t("Keep New Resolution?", "Simpan Resolusi Baru?"))
+                .setMessage(AexStrings.t("Switched to " + newMode + ". Reverting automatically in 10s...",
+                        "Beralih ke " + newMode + ". Kembali otomatis dalam 10 detik..."))
+                .setCancelable(false)
+                .setPositiveButton(AexStrings.t("Keep", "Simpan"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        decided[0] = true;
+                        persistDisplayMode(newMode);
+                    }
+                })
+                .setNegativeButton(AexStrings.t("Revert", "Kembalikan"), new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        decided[0] = true;
+                        revertDisplayMode(prevMode);
+                    }
+                })
+                .create();
+
+        final CountDownTimer timer = new CountDownTimer(10000, 1000) {
+            @Override
+            public void onTick(long msLeft) {
+                if (decided[0] || !dlg.isShowing()) return;
+                long sec = (msLeft + 999) / 1000;
+                dlg.setMessage(AexStrings.t(
+                        "Switched to " + newMode + ". Reverting automatically in " + sec + "s...",
+                        "Beralih ke " + newMode + ". Kembali otomatis dalam " + sec + " detik..."));
+            }
+
+            @Override
+            public void onFinish() {
+                if (decided[0]) return;
+                decided[0] = true;
+                try { if (dlg.isShowing()) dlg.dismiss(); } catch (Throwable ignored) {}
+                revertDisplayMode(prevMode);
+            }
+        };
+
+        dlg.setOnDismissListener(new DialogInterface.OnDismissListener() {
+            @Override
+            public void onDismiss(DialogInterface dialog) {
+                timer.cancel();
+            }
+        });
+
+        dlg.show();
+        timer.start();
+    }
+
+    private void persistDisplayMode(final String mode) {
+        if (!RootShell.isValidDisplayMode(mode)) return;
+        String cmd = "mkdir -p /data/misc/aexsu"
+                + " && echo " + mode + " > /data/misc/aexsu/display_mode"
+                + " && chmod 644 /data/misc/aexsu/display_mode"
+                + "; setprop ubootenv.var.outputmode " + mode
+                + "; setprop ubootenv.var.hdmimode " + mode;
+        RootShell.execAsync(cmd, new RootShell.Callback() {
+            @Override
+            public void onResult(int code, String out) {
+                if (!RootShell.isUiAlive(ctx)) return;
+                Toast.makeText(ctx,
+                        AexStrings.t("Resolution saved: ", "Resolusi disimpan: ") + mode,
+                        Toast.LENGTH_SHORT).show();
+                onRefresh.run();
+            }
+        });
+    }
+
+    private void revertDisplayMode(final String prevMode) {
+        if (!RootShell.isValidDisplayMode(prevMode)) return;
+        RootShell.execAsync("echo " + prevMode + " > /sys/class/display/mode", new RootShell.Callback() {
+            @Override
+            public void onResult(int code, String out) {
+                if (!RootShell.isUiAlive(ctx)) return;
+                Toast.makeText(ctx,
+                        AexStrings.t("Reverted to ", "Dikembalikan ke ") + prevMode,
+                        Toast.LENGTH_SHORT).show();
+                onRefresh.run();
+            }
+        });
     }
 
     private void showScalePicker(final String curMode) {
@@ -120,13 +217,18 @@ public final class DisplaySection {
                         int x1 = baseW - 1 - marginX;
                         int y1 = baseH - 1 - marginY;
                         String axis = marginX + " " + marginY + " " + x1 + " " + y1;
+                        if (!RootShell.isValidAxis(axis)) return;
                         String cmd = "echo \"" + axis + "\" > /sys/class/graphics/fb0/window_axis"
-                                + "; echo 0x10001 > /sys/class/graphics/fb0/free_scale";
+                                + "; echo 0x10001 > /sys/class/graphics/fb0/free_scale"
+                                + "; mkdir -p /data/misc/aexsu"
+                                + " && echo \"" + axis + "\" > /data/misc/aexsu/window_axis"
+                                + " && chmod 644 /data/misc/aexsu/window_axis";
                         RootShell.execAsync(cmd, new RootShell.Callback() {
                             @Override
                             public void onResult(int code, String out) {
+                                if (!RootShell.isUiAlive(ctx)) return;
                                 Toast.makeText(ctx,
-                                        AexStrings.t("Screen scale applied", "Skala layar diterapkan"),
+                                        AexStrings.t("Screen scale saved", "Skala layar disimpan"),
                                         Toast.LENGTH_SHORT).show();
                                 onRefresh.run();
                             }
@@ -144,7 +246,7 @@ public final class DisplaySection {
             String line;
             while ((line = br.readLine()) != null) {
                 String m = line.replace("*", "").trim();
-                if (!m.isEmpty() && !list.contains(m)) {
+                if (RootShell.isValidDisplayMode(m) && !list.contains(m)) {
                     list.add(m);
                 }
             }

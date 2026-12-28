@@ -79,7 +79,7 @@ PYEOF
         "$BUILD_DIR/res.zip"
 
     find "$APP_DIR/src" "$BUILD_DIR/gen" -name "*.java" > "$BUILD_DIR/sources.txt"
-    javac --release 8 -Xlint:-options -classpath "$PLATFORM" -d "$BUILD_DIR/classes" @"$BUILD_DIR/sources.txt"
+    javac --release 8 -Xlint:all,-options,-deprecation -classpath "$PLATFORM" -d "$BUILD_DIR/classes" @"$BUILD_DIR/sources.txt"
     "$BT/d8" --min-api 23 --lib "$PLATFORM" --output "$BUILD_DIR/dex" $(find "$BUILD_DIR/classes" -name "*.class")
     (cd "$BUILD_DIR/dex" && zip -q "$BUILD_DIR/unaligned.apk" classes.dex)
     "$BT/zipalign" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"

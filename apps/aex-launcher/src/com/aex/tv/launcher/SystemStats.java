@@ -11,6 +11,7 @@ import android.os.StatFs;
 
 import java.util.Locale;
 
+/** Hardened bilingual network, memory, storage & native su helpers for AEX Launcher. */
 public final class SystemStats {
     public static final class NetStatus {
         public final boolean online;
@@ -36,18 +37,19 @@ public final class SystemStats {
                     WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
                     String ssid = wi != null ? wi.getSSID() : null;
                     if (ssid != null) ssid = ssid.replace("\"", "").trim();
-                    String name = (ssid != null && !ssid.isEmpty() && !"<unknown ssid>".equals(ssid))
+                    String name = (ssid != null && !ssid.isEmpty() && !"<unknown ssid>".equalsIgnoreCase(ssid))
                             ? ssid : "Wi-Fi";
                     String ip = wi != null ? formatIp(wi.getIpAddress()) : "";
-                    return new NetStatus(true, name, ip.isEmpty() ? "Wi-Fi Terhubung" : ip);
+                    return new NetStatus(true, name,
+                            ip.isEmpty() ? AexLang.t("Wi-Fi Connected", "Wi-Fi Terhubung") : ip);
                 }
                 if (ni.getType() == ConnectivityManager.TYPE_ETHERNET) {
-                    return new NetStatus(true, "Ethernet", "LAN Terhubung");
+                    return new NetStatus(true, "Ethernet", AexLang.t("LAN Connected", "LAN Terhubung"));
                 }
-                return new NetStatus(true, "Online", "Terhubung");
+                return new NetStatus(true, "Online", AexLang.t("Connected", "Terhubung"));
             }
         } catch (Throwable ignored) {}
-        return new NetStatus(false, "Offline", "Klik untuk atur Wi-Fi");
+        return new NetStatus(false, "Offline", AexLang.t("Open Wi-Fi Settings", "Buka Pengaturan Wi-Fi"));
     }
 
     public static String getRamSummary(Context ctx) {
@@ -58,22 +60,9 @@ public final class SystemStats {
             am.getMemoryInfo(mi);
             long availMb = mi.availMem / (1024L * 1024L);
             long totalMb = mi.totalMem / (1024L * 1024L);
-            return availMb + " / " + totalMb + " MB bebas";
+            return availMb + " / " + totalMb + " MB " + AexLang.t("free", "bebas");
         } catch (Throwable ignored) {
             return "RAM --";
-        }
-    }
-
-    public static String getRamShort(Context ctx) {
-        try {
-            ActivityManager am = (ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
-            if (am == null) return "-- MB";
-            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-            am.getMemoryInfo(mi);
-            long availMb = mi.availMem / (1024L * 1024L);
-            return availMb + " MB Bebas";
-        } catch (Throwable ignored) {
-            return "-- MB";
         }
     }
 
@@ -82,19 +71,26 @@ public final class SystemStats {
             StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
             long availBytes = sf.getAvailableBlocksLong() * sf.getBlockSizeLong();
             double availGb = availBytes / (1024.0 * 1024.0 * 1024.0);
-            return String.format(Locale.US, "%.1f GB Storage Bebas", availGb);
+            return String.format(Locale.US, "%.1f GB %s",
+                    availGb, AexLang.t("Storage Free", "Penyimpanan Bebas"));
         } catch (Throwable ignored) {
             return "Storage --";
         }
     }
 
     public static void runSuCommand(final String cmd) {
+        if (cmd == null || cmd.isEmpty()) return;
         new Thread(new Runnable() {
             @Override
             public void run() {
+                Process p = null;
                 try {
-                    Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
-                } catch (Throwable ignored) {}
+                    p = Runtime.getRuntime().exec(new String[]{"su", "-c", cmd});
+                    p.waitFor();
+                } catch (Throwable ignored) {
+                } finally {
+                    if (p != null) p.destroy();
+                }
             }
         }).start();
     }

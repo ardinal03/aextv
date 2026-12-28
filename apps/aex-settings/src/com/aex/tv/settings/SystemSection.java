@@ -13,8 +13,10 @@ import java.io.BufferedReader;
 import java.io.FileReader;
 
 /**
- * System preferences: Language (EN/ID live sync), Timezone, ADB Wi-Fi,
- * Native AEX Root Policy, Power Controls, and emergency factory settings fallback.
+ * Hardened System preferences:
+ * - Strict input validation for timezone, ADB port, and root policy
+ * - Confirmation dialogs before destructive power actions and All Apps root policy
+ * - Live bilingual EN/ID sync across AEX Settings & AEX Launcher
  */
 public final class SystemSection {
     private final Context ctx;
@@ -80,12 +82,13 @@ public final class SystemSection {
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        String nextPort = adbOn ? "-1" : "5555";
+                        final String nextPort = adbOn ? "-1" : "5555";
                         RootShell.execAsync(
                                 "setprop service.adb.tcp.port " + nextPort + "; stop adbd; start adbd",
                                 new RootShell.Callback() {
                                     @Override
                                     public void onResult(int code, String out) {
+                                        if (!RootShell.isUiAlive(ctx)) return;
                                         Toast.makeText(ctx,
                                                 adbOn ? AexStrings.t("ADB Wi-Fi disabled", "ADB Wi-Fi dimatikan")
                                                         : AexStrings.t("ADB Wi-Fi enabled (:5555)", "ADB Wi-Fi aktif (:5555)"),
@@ -108,7 +111,7 @@ public final class SystemSection {
         container.addView(SettingsTheme.actionRow(
                 ctx,
                 AexStrings.t("AEX Root Access", "Akses AEX Root"),
-                AexStrings.t("Built-in native root daemon policy (no SuperSU bloat)",
+                AexStrings.t("Built-in native root daemon policy (zero third-party bloat)",
                         "Kebijakan daemon root bawaan AEX (tanpa aplikasi pihak ketiga)"),
                 policyLabel,
                 policyColor,
@@ -176,9 +179,11 @@ public final class SystemSection {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
                         final String tz = zones[which];
+                        if (!RootShell.isValidTimezone(tz)) return;
                         RootShell.execAsync("setprop persist.sys.timezone " + tz, new RootShell.Callback() {
                             @Override
                             public void onResult(int code, String out) {
+                                if (!RootShell.isUiAlive(ctx)) return;
                                 Toast.makeText(ctx, AexStrings.t("Timezone: ", "Zona waktu: ") + tz, Toast.LENGTH_SHORT).show();
                                 onRefresh.run();
                             }
@@ -198,24 +203,44 @@ public final class SystemSection {
                 .setTitle(AexStrings.t("AEX Root Policy", "Kebijakan AEX Root"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        RootShell.execAsync(
-                                "mkdir -p /data/misc/aexsu && echo " + which + " > /data/misc/aexsu/policy && chmod 644 /data/misc/aexsu/policy",
-                                new RootShell.Callback() {
-                                    @Override
-                                    public void onResult(int code, String out) {
-                                        Toast.makeText(ctx, AexStrings.t("Root policy updated", "Kebijakan root diperbarui"),
-                                                Toast.LENGTH_SHORT).show();
-                                        onRefresh.run();
-                                    }
-                                });
+                    public void onClick(DialogInterface dialog, final int which) {
+                        if (which < 0 || which > 2) return;
+                        if (which == 2) {
+                            new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                    .setTitle(AexStrings.t("Allow Root for All Apps?", "Izinkan Root Semua Aplikasi?"))
+                                    .setMessage(AexStrings.t(
+                                            "Any installed app will be able to run root commands without prompting. Use only if needed.",
+                                            "Semua aplikasi terpasang dapat menjalankan perintah root tanpa konfirmasi. Aktifkan hanya jika perlu."))
+                                    .setPositiveButton(AexStrings.t("Enable", "Aktifkan"), new DialogInterface.OnClickListener() {
+                                        @Override public void onClick(DialogInterface d, int w) { writeRootPolicy(2); }
+                                    })
+                                    .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
+                                    .show();
+                        } else {
+                            writeRootPolicy(which);
+                        }
                     }
                 })
                 .show();
     }
 
+    private void writeRootPolicy(int policy) {
+        if (policy < 0 || policy > 2) return;
+        RootShell.execAsync(
+                "mkdir -p /data/misc/aexsu && echo " + policy + " > /data/misc/aexsu/policy && chown 0:0 /data/misc/aexsu/policy && chmod 644 /data/misc/aexsu/policy",
+                new RootShell.Callback() {
+                    @Override
+                    public void onResult(int code, String out) {
+                        if (!RootShell.isUiAlive(ctx)) return;
+                        Toast.makeText(ctx, AexStrings.t("Root policy updated", "Kebijakan root diperbarui"),
+                                Toast.LENGTH_SHORT).show();
+                        onRefresh.run();
+                    }
+                });
+    }
+
     private void showPowerMenu() {
-        String[] labels = new String[]{
+        final String[] labels = new String[]{
                 AexStrings.t("Restart STB", "Restart STB"),
                 AexStrings.t("Power Off", "Matikan STB"),
                 AexStrings.t("Reboot to Recovery", "Masuk Recovery"),
@@ -226,9 +251,20 @@ public final class SystemSection {
                 .setTitle(AexStrings.t("Power Options", "Kontrol Daya"))
                 .setItems(labels, new DialogInterface.OnClickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        Toast.makeText(ctx, labels[which] + "...", Toast.LENGTH_SHORT).show();
-                        RootShell.execAsync(cmds[which], null);
+                    public void onClick(DialogInterface dialog, final int which) {
+                        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                                .setTitle(labels[which] + "?")
+                                .setMessage(AexStrings.t("Confirm power action on this STB.",
+                                        "Konfirmasi aksi daya pada STB ini."))
+                                .setPositiveButton(AexStrings.t("Confirm", "Lanjutkan"), new DialogInterface.OnClickListener() {
+                                    @Override
+                                    public void onClick(DialogInterface d, int w) {
+                                        Toast.makeText(ctx, labels[which] + "...", Toast.LENGTH_SHORT).show();
+                                        RootShell.execAsync(cmds[which], null);
+                                    }
+                                })
+                                .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
+                                .show();
                     }
                 })
                 .show();
@@ -239,7 +275,10 @@ public final class SystemSection {
         try {
             br = new BufferedReader(new FileReader("/data/misc/aexsu/policy"));
             String line = br.readLine();
-            if (line != null) return Integer.parseInt(line.trim());
+            if (line != null) {
+                int v = Integer.parseInt(line.trim());
+                if (v >= 0 && v <= 2) return v;
+            }
         } catch (Throwable ignored) {
         } finally {
             try { if (br != null) br.close(); } catch (Throwable ignored) {}

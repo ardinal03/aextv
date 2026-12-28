@@ -14,12 +14,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * AEX Settings v1.0 — 2-pane modern TV Settings app (matching AEX Launcher v2.0 & AEXTube).
+ * AEX Settings v1.1 — Hardened 2-pane modern TV Settings app
+ * with live bilingual refresh (including sidebar subtitle) and D-pad focus preservation.
  */
 public class SettingsActivity extends Activity {
     private static final int NAV_COUNT = 5;
 
     private int activeIndex = 0;
+    private TextView sidebarSubtitle;
     private LinearLayout sidebarList;
     private LinearLayout contentPane;
     private ScrollView contentScroll;
@@ -40,14 +42,14 @@ public class SettingsActivity extends Activity {
         Runnable refreshCurrent = new Runnable() {
             @Override
             public void run() {
-                renderActiveSection(false);
+                renderActiveSection(false, true);
             }
         };
         Runnable onLangChanged = new Runnable() {
             @Override
             public void run() {
                 rebuildSidebarLabels();
-                renderActiveSection(false);
+                renderActiveSection(false, true);
             }
         };
 
@@ -58,7 +60,7 @@ public class SettingsActivity extends Activity {
         aboutSection = new AboutSection(this);
 
         setContentView(buildRootLayout());
-        renderActiveSection(false);
+        renderActiveSection(false, false);
 
         if (navItems[0] != null) {
             navItems[0].post(new Runnable() {
@@ -91,7 +93,7 @@ public class SettingsActivity extends Activity {
         LinearLayout split = new LinearLayout(this);
         split.setOrientation(LinearLayout.HORIZONTAL);
 
-        // Left Sidebar (260dp)
+        // Left Sidebar (256dp)
         LinearLayout sidebar = new LinearLayout(this);
         sidebar.setOrientation(LinearLayout.VERTICAL);
         sidebar.setBackgroundColor(SettingsTheme.BG_SIDEBAR);
@@ -127,17 +129,17 @@ public class SettingsActivity extends Activity {
 
         sidebar.addView(brand);
 
-        TextView sub = new TextView(this);
-        sub.setText(AexStrings.t("SETTINGS", "PENGATURAN"));
-        sub.setTextColor(SettingsTheme.TEXT_MUTED);
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        sub.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-        sub.setLetterSpacing(0.16f);
+        sidebarSubtitle = new TextView(this);
+        sidebarSubtitle.setText(AexStrings.t("SETTINGS", "PENGATURAN"));
+        sidebarSubtitle.setTextColor(SettingsTheme.TEXT_MUTED);
+        sidebarSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        sidebarSubtitle.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        sidebarSubtitle.setLetterSpacing(0.16f);
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = SettingsTheme.dp(this, 6);
         subLp.bottomMargin = SettingsTheme.dp(this, 24);
-        sidebar.addView(sub, subLp);
+        sidebar.addView(sidebarSubtitle, subLp);
 
         sidebarList = new LinearLayout(this);
         sidebarList.setOrientation(LinearLayout.VERTICAL);
@@ -231,7 +233,7 @@ public class SettingsActivity extends Activity {
                 public void onFocusChange(View v, boolean hasFocus) {
                     if (hasFocus && activeIndex != idx) {
                         activeIndex = idx;
-                        renderActiveSection(false);
+                        renderActiveSection(false, false);
                     }
                     updateNavStyles();
                 }
@@ -241,7 +243,7 @@ public class SettingsActivity extends Activity {
                 @Override
                 public void onClick(View v) {
                     activeIndex = idx;
-                    renderActiveSection(true);
+                    renderActiveSection(true, false);
                     updateNavStyles();
                 }
             });
@@ -255,6 +257,9 @@ public class SettingsActivity extends Activity {
     }
 
     private void rebuildSidebarLabels() {
+        if (sidebarSubtitle != null) {
+            sidebarSubtitle.setText(AexStrings.t("SETTINGS", "PENGATURAN"));
+        }
         String[] titles = getNavTitles();
         for (int i = 0; i < NAV_COUNT; i++) {
             if (navLabels[i] != null) navLabels[i].setText(titles[i]);
@@ -274,9 +279,26 @@ public class SettingsActivity extends Activity {
         }
     }
 
-    private void renderActiveSection(boolean focusFirstChild) {
+    private void renderActiveSection(boolean focusFirstChild, boolean preserveContentFocus) {
+        if (isFinishing() || isDestroyed() || contentPane == null) return;
+
+        int focusedChildIdx = -1;
+        if (preserveContentFocus) {
+            View curFocus = getCurrentFocus();
+            if (curFocus != null) {
+                for (int i = 0; i < contentPane.getChildCount(); i++) {
+                    if (contentPane.getChildAt(i) == curFocus) {
+                        focusedChildIdx = i;
+                        break;
+                    }
+                }
+            }
+        }
+
         contentPane.removeAllViews();
-        contentScroll.scrollTo(0, 0);
+        if (!preserveContentFocus) {
+            contentScroll.scrollTo(0, 0);
+        }
 
         if (activeIndex == 0) {
             networkSection.render(contentPane);
@@ -291,13 +313,23 @@ public class SettingsActivity extends Activity {
         }
 
         if (focusFirstChild) {
-            for (int i = 0; i < contentPane.getChildCount(); i++) {
-                View child = contentPane.getChildAt(i);
-                if (child.isFocusable()) {
-                    child.requestFocus();
-                    break;
-                }
+            focusFocusableAtOrAfter(0);
+        } else if (focusedChildIdx >= 0) {
+            if (!focusFocusableAtOrAfter(focusedChildIdx)) {
+                focusFocusableAtOrAfter(0);
             }
         }
+    }
+
+    private boolean focusFocusableAtOrAfter(int startIdx) {
+        for (int i = Math.min(startIdx, Math.max(0, contentPane.getChildCount() - 1));
+             i < contentPane.getChildCount(); i++) {
+            View child = contentPane.getChildAt(i);
+            if (child != null && child.isFocusable()) {
+                child.requestFocus();
+                return true;
+            }
+        }
+        return false;
     }
 }
