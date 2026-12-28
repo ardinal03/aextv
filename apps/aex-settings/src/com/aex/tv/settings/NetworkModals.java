@@ -14,6 +14,7 @@ import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -149,9 +150,12 @@ public final class NetworkModals {
             }
         });
 
-        dlg.setContentView(card);
+        dlg.setContentView(wrapFixedModal(ctx, card, 500));
         if (dlg.getWindow() != null) {
-            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            dlg.getWindow().setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            dlg.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                            | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
         }
         dlg.show();
         input.post(new Runnable() { @Override public void run() { input.requestFocus(); } });
@@ -259,9 +263,12 @@ public final class NetworkModals {
         addBtn.setNextFocusLeftId(0x7C2004);
         addBtn.setNextFocusRightId(0x7C2005);
 
-        dlg.setContentView(card);
+        dlg.setContentView(wrapFixedModal(ctx, card, 500));
         if (dlg.getWindow() != null) {
-            dlg.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+            dlg.getWindow().setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+            dlg.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                            | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
         }
         dlg.show();
         ssidInput.post(new Runnable() { @Override public void run() { ssidInput.requestFocus(); } });
@@ -370,6 +377,16 @@ public final class NetworkModals {
         dlg.setContentView(card);
         dlg.show();
         closeBtn.post(new Runnable() { @Override public void run() { closeBtn.requestFocus(); } });
+    }
+
+    private static View wrapFixedModal(Context ctx, View card, int widthDp) {
+        FrameLayout wrapper = new FrameLayout(ctx);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                SettingsTheme.dp(ctx, widthDp), ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER_HORIZONTAL | Gravity.TOP);
+        lp.topMargin = SettingsTheme.dp(ctx, 44);
+        wrapper.addView(card, lp);
+        return wrapper;
     }
 
     private static EditText makeStyledInput(Context ctx, String hint, boolean password) {

@@ -31,6 +31,7 @@ import java.io.BufferedReader;
 import java.io.FileReader;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.InterfaceAddress;
 import java.net.NetworkInterface;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -324,9 +325,9 @@ public final class NetworkSection {
         final DhcpInfo dhcp = wifi.getDhcpInfo();
         final String ip = formatIp(info.getIpAddress());
         final String gw = dhcp != null ? formatIp(dhcp.gateway) : "-";
-        final String mask = dhcp != null ? formatIp(dhcp.netmask) : "-";
+        final String mask = resolveSubnetMask(dhcp != null ? dhcp.netmask : 0);
         final String dns1 = formatDns(dhcp != null ? dhcp.dns1 : 0, "net.dns1");
-        final String mac = info.getMacAddress() != null ? info.getMacAddress().toUpperCase() : "-";
+        final String mac = resolveRealMac(info.getMacAddress());
         final int freq = info.getFrequency();
         final String band = formatBand(freq);
         final int speed = info.getLinkSpeed();
@@ -994,6 +995,60 @@ public final class NetworkSection {
             }
         } catch (Throwable ignored) {}
         return null;
+    }
+
+    private static String resolveRealMac(String apiMac) {
+        if (apiMac != null && !apiMac.isEmpty() && !"02:00:00:00:00:00".equals(apiMac)) {
+            return apiMac.toUpperCase();
+        }
+        BufferedReader br = null;
+        try {
+            br = new BufferedReader(new FileReader("/sys/class/net/wlan0/address"));
+            String line = br.readLine();
+            if (line != null && !line.trim().isEmpty()) {
+                return line.trim().toUpperCase();
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            try { if (br != null) br.close(); } catch (Throwable ignored) {}
+        }
+        try {
+            NetworkInterface nif = NetworkInterface.getByName("wlan0");
+            if (nif != null) {
+                byte[] hw = nif.getHardwareAddress();
+                if (hw != null && hw.length == 6) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < hw.length; i++) {
+                        if (i > 0) sb.append(':');
+                        sb.append(String.format("%02X", hw[i]));
+                    }
+                    return sb.toString();
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "-";
+    }
+
+    private static String resolveSubnetMask(int dhcpMask) {
+        if (dhcpMask != 0) return formatIp(dhcpMask);
+        try {
+            NetworkInterface nif = NetworkInterface.getByName("wlan0");
+            if (nif != null) {
+                for (InterfaceAddress ia : nif.getInterfaceAddresses()) {
+                    if (ia != null && ia.getAddress() instanceof Inet4Address) {
+                        int prefix = ia.getNetworkPrefixLength();
+                        if (prefix > 0 && prefix <= 32) {
+                            int mask = 0xFFFFFFFF << (32 - prefix);
+                            return ((mask >>> 24) & 0xFF) + "."
+                                    + ((mask >>> 16) & 0xFF) + "."
+                                    + ((mask >>> 8) & 0xFF) + "."
+                                    + (mask & 0xFF);
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return "255.255.255.0";
     }
 
     private static String formatBand(int freqMhz) {
