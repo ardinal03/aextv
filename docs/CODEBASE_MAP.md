@@ -16,7 +16,7 @@
 | `apps/aex-settings/AndroidManifest.xml` | `[ACTIVE]` | System Settings app (`com.aex.tv.settings`, v1.1, `ACTION_SETTINGS`) |
 | `apps/aex-settings/src/.../SettingsActivity.java` | `[ACTIVE]` | 2-pane TV shell with live subtitle sync, focus preservation & Back routing |
 | `apps/aex-settings/src/.../SettingsTheme.java` | `[ACTIVE]` | Shared AEX Settings backdrop, 8dp cards, action rows & sidebar vector icons |
-| `apps/aex-settings/src/.../NetworkSection.java` | `[ACTIVE]` | Wi-Fi toggle, WifiManager + `wpa_cli` fallback scan, WPA escaping, forget confirm |
+| `apps/aex-settings/src/.../NetworkSection.java` | `[ACTIVE]` | Wi-Fi toggle, WifiManager + `dumpsys wifi` fallback scan, WPA escaping, forget confirm |
 | `apps/aex-settings/src/.../DisplaySection.java` | `[ACTIVE]` | HDMI EDID resolution w/ 10s auto-revert safety & boot-persisted overscan |
 | `apps/aex-settings/src/.../AppsSection.java` | `[ACTIVE]` | App manager w/ package validation, AEX core protection & destructive confirms |
 | `apps/aex-settings/src/.../SystemSection.java` | `[ACTIVE]` | EN/ID live switch, Timezone, ADB Wi-Fi, Root policy + power confirmation dialogs |

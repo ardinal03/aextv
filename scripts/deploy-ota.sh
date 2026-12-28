@@ -155,7 +155,7 @@ if [ -z \"\$(getprop persist.sys.aex_lang)\" ]; then
 fi
 
 sync
-mount -o remount,ro /system
+mount -o remount,ro /system 2>/dev/null || true
 '"
 
 echo "[4/4] Rebooting STB into hardened AEX TV OS..."

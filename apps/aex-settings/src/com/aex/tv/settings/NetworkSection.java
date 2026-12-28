@@ -22,14 +22,18 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Hardened Network & Wi-Fi settings panel:
- * - Live scan via WifiManager + root wpa_cli fallback (works even if Android 6 Location is off)
+ * - Live scan via WifiManager + root `dumpsys wifi` fallback (works on Android 6 even with Location off)
  * - Validated WPA-PSK password escaping & length checks
  * - Confirmation dialogs before forgetting networks
  */
 public final class NetworkSection {
+    private static final Pattern DUMPSYS_SCAN_LINE = Pattern.compile(
+            "^\\s*([0-9a-fA-F:]{17})\\s+\\d+\\s+(-?\\d+)\\s+[0-9.+]+\\s+(.*?)\\s*(\\[.*)?$");
     private static final class WifiEntry {
         final String ssid;
         final int rssi;
@@ -214,18 +218,17 @@ public final class NetworkSection {
         return new ArrayList<WifiEntry>(dedup.values());
     }
 
-    private void fetchWpaCliFallback(boolean activeScan) {
+    private void fetchWpaCliFallback(final boolean activeScan) {
         if (fallbackFetchInFlight) return;
         fallbackFetchInFlight = true;
-        String cmd = activeScan
-                ? "wpa_cli -i wlan0 scan >/dev/null 2>&1; sleep 1; wpa_cli -i wlan0 scan_results 2>/dev/null"
-                : "wpa_cli -i wlan0 scan_results 2>/dev/null";
+        String dumpCmd = "if [ -x /system/xbin/busybox ]; then dumpsys wifi | /system/xbin/busybox sed -n '/Latest scan results:/,/^$/p'; else dumpsys wifi; fi";
+        String cmd = activeScan ? ("sleep 1; " + dumpCmd) : dumpCmd;
         RootShell.execAsync(cmd, new RootShell.Callback() {
             @Override
             public void onResult(int code, String out) {
                 fallbackFetchInFlight = false;
                 if (!RootShell.isUiAlive(ctx)) return;
-                List<WifiEntry> parsed = parseWpaScanResults(out);
+                List<WifiEntry> parsed = parseDumpsysScanResults(out);
                 if (!parsed.isEmpty()) {
                     fallbackEntries = parsed;
                     onRefresh.run();
@@ -236,19 +239,27 @@ public final class NetworkSection {
         });
     }
 
-    private static List<WifiEntry> parseWpaScanResults(String out) {
+    private static List<WifiEntry> parseDumpsysScanResults(String out) {
         List<WifiEntry> list = new ArrayList<WifiEntry>();
         if (out == null || out.isEmpty()) return list;
         String[] lines = out.split("\n");
+        boolean inSection = false;
         for (String line : lines) {
-            if (line == null || line.startsWith("bssid")) continue;
-            String[] cols = line.split("\t");
-            if (cols.length < 5) continue;
-            String ssid = cols[4].trim();
+            if (line == null) continue;
+            if (line.contains("Latest scan results:")) {
+                inSection = true;
+                continue;
+            }
+            if (!inSection) continue;
+            if (line.trim().isEmpty()) break;
+            Matcher m = DUMPSYS_SCAN_LINE.matcher(line);
+            if (!m.matches()) continue;
+            String ssid = m.group(3) != null ? m.group(3).trim() : "";
             if (ssid.isEmpty() || ssid.startsWith("\\x00")) continue;
             int rssi = -80;
-            try { rssi = Integer.parseInt(cols[2].trim()); } catch (Throwable ignored) {}
-            list.add(new WifiEntry(ssid, rssi, isSecured(cols[3])));
+            try { rssi = Integer.parseInt(m.group(2).trim()); } catch (Throwable ignored) {}
+            String flags = m.group(4) != null ? m.group(4) : "";
+            list.add(new WifiEntry(ssid, rssi, isSecured(flags)));
         }
         return list;
     }
