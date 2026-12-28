@@ -58,7 +58,7 @@ public final class DisplaySection {
                 AexStrings.t("Live Screen Scale (Overscan)", "Skala Layar Langsung (Overscan)"),
                 AexStrings.t("Use remote arrows to align cyan corners with TV frame",
                         "Gunakan tombol arah remote untuk mengepaskan sudut ke tepi TV") + "  •  " + curAxis,
-                AexStrings.t("ADJUST", "ATUR"),
+                null,
                 SettingsTheme.ACCENT_BLUE,
                 new View.OnClickListener() {
                     @Override

@@ -64,13 +64,14 @@ public final class AexDialog {
                     null,
                     checked ? "✓" : null,
                     SettingsTheme.ACCENT_CYAN,
-                    new View.OnClickListener() {
-                        @Override
-                        public void onClick(View v) {
-                            dlg.dismiss();
-                            if (listener != null) listener.onPick(idx);
-                        }
-                    });
+                    null);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    dlg.dismiss();
+                    if (listener != null) listener.onPick(idx);
+                }
+            });
             int id = baseId + i;
             row.setId(id);
             row.setNextFocusLeftId(id);

@@ -41,7 +41,7 @@ public final class SystemSection {
                 AexStrings.t("Language", "Bahasa"),
                 AexStrings.t("Applies immediately to AEX Settings and AEX Launcher",
                         "Langsung berlaku ke AEX Settings dan AEX Launcher"),
-                isId ? "INDONESIA" : "ENGLISH",
+                isId ? "Indonesia" : "English",
                 SettingsTheme.ACCENT_CYAN,
                 new View.OnClickListener() {
                     @Override
@@ -106,8 +106,8 @@ public final class SystemSection {
 
         final int policy = readRootPolicy();
         String policyLabel = policy == 2
-                ? AexStrings.t("ALL APPS", "SEMUA APP")
-                : (policy == 1 ? AexStrings.t("ADB & OS", "ADB & OS") : AexStrings.t("OFF", "NONAKTIF"));
+                ? AexStrings.t("All Apps", "Semua App")
+                : (policy == 1 ? AexStrings.t("ADB & OS", "ADB & OS") : AexStrings.t("Off", "Nonaktif"));
         int policyColor = policy == 2
                 ? SettingsTheme.STATUS_WARN
                 : (policy == 1 ? SettingsTheme.STATUS_OK : SettingsTheme.TEXT_MUTED);
@@ -134,7 +134,7 @@ public final class SystemSection {
                 AexStrings.t("Power Options", "Kontrol Daya"),
                 AexStrings.t("Restart, Shutdown, Recovery, or USB Flash Mode",
                         "Restart, Matikan, Recovery, atau Mode Flash USB"),
-                AexStrings.t("OPEN", "BUKA"),
+                null,
                 SettingsTheme.ACCENT_BLUE,
                 new View.OnClickListener() {
                     @Override
@@ -150,7 +150,7 @@ public final class SystemSection {
                 AexStrings.t("Legacy Hardware Settings", "Pengaturan Pabrik Bawaan"),
                 AexStrings.t("On-demand fallback (0 MB background RAM)",
                         "Cadangan darurat (0 MB RAM saat tidak dibuka)"),
-                "FALLBACK",
+                null,
                 SettingsTheme.TEXT_MUTED,
                 new View.OnClickListener() {
                     @Override

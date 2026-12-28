@@ -166,10 +166,10 @@ public final class SettingsTheme {
         return d;
     }
 
-    public static GradientDrawable pillBadge(Context ctx, int fillColor) {
+    public static GradientDrawable barTrack(Context ctx, int fillColor) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
-        d.setCornerRadius(dp(ctx, 6));
+        d.setCornerRadius(dp(ctx, 2));
         d.setColor(fillColor);
         return d;
     }
@@ -245,14 +245,24 @@ public final class SettingsTheme {
             TextView tvTrail = new TextView(ctx);
             tvTrail.setText(trailing);
             tvTrail.setTextColor(trailingColor);
-            tvTrail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            tvTrail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             tvTrail.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-            tvTrail.setBackground(pillBadge(ctx, (trailingColor & 0x00FFFFFF) | 0x22000000));
-            tvTrail.setPadding(dp(ctx, 11), dp(ctx, 5), dp(ctx, 11), dp(ctx, 5));
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             tlp.leftMargin = dp(ctx, 14);
             row.addView(tvTrail, tlp);
+        }
+
+        if (onClick != null) {
+            TextView chev = new TextView(ctx);
+            chev.setText("›");
+            chev.setTextColor(0x6694A3B8);
+            chev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+            chev.setTypeface(Typeface.SANS_SERIF, Typeface.NORMAL);
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.leftMargin = dp(ctx, 10);
+            row.addView(chev, clp);
         }
 
         attachRowFocusAndClick(ctx, row, onClick);
@@ -372,25 +382,24 @@ public final class SettingsTheme {
             @Override
             public void draw(Canvas c) {
                 Rect b = getBounds();
-                float w = b.width();
                 float h = b.height();
-                float r = h / 2f;
+                float r = dp(ctx, 5);
 
                 trackPaint.setStyle(Paint.Style.FILL);
-                trackPaint.setColor(on ? ACCENT_BLUE : 0xFF1E293B);
+                trackPaint.setColor(on ? ACCENT_BLUE : 0xFF131D31);
                 c.drawRoundRect(new RectF(b.left, b.top, b.right, b.bottom), r, r, trackPaint);
 
                 trackPaint.setStyle(Paint.Style.STROKE);
                 trackPaint.setStrokeWidth(dp(ctx, 1));
-                trackPaint.setColor(on ? ACCENT_CYAN : 0x44FFFFFF);
+                trackPaint.setColor(on ? ACCENT_CYAN : 0x33FFFFFF);
                 c.drawRoundRect(new RectF(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1), r, r, trackPaint);
 
-                float pad = h * 0.14f;
-                float tr = (h - pad * 2f) / 2f;
-                float cx = on ? (b.right - pad - tr) : (b.left + pad + tr);
-                float cy = b.exactCenterY();
+                float pad = h * 0.16f;
+                float thumbSz = h - pad * 2f;
+                float tr = dp(ctx, 3);
+                float left = on ? (b.right - pad - thumbSz) : (b.left + pad);
                 thumbPaint.setColor(on ? 0xFFFFFFFF : 0xFF94A3B8);
-                c.drawCircle(cx, cy, tr, thumbPaint);
+                c.drawRoundRect(new RectF(left, b.top + pad, left + thumbSz, b.bottom - pad), tr, tr, thumbPaint);
             }
 
             @Override public void setAlpha(int alpha) {}

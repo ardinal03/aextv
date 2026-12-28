@@ -71,7 +71,7 @@ public final class AboutSection {
                 AexStrings.t("Free Memory Now", "Bersihkan Memori"),
                 AexStrings.t("Close idle background apps and flush system file cache",
                         "Tutup aplikasi background menganggur & bersihkan cache sistem"),
-                AexStrings.t("CLEAN", "BERSIHKAN"),
+                null,
                 SettingsTheme.ACCENT_CYAN,
                 new View.OnClickListener() {
                     @Override
@@ -154,7 +154,7 @@ public final class AboutSection {
 
         LinearLayout track = new LinearLayout(ctx);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setBackground(SettingsTheme.pillBadge(ctx, 0xFF131D31));
+        track.setBackground(SettingsTheme.barTrack(ctx, 0xFF131D31));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SettingsTheme.dp(ctx, 8));
         trackLp.topMargin = SettingsTheme.dp(ctx, 10);
@@ -206,7 +206,7 @@ public final class AboutSection {
 
         LinearLayout track = new LinearLayout(ctx);
         track.setOrientation(LinearLayout.HORIZONTAL);
-        track.setBackground(SettingsTheme.pillBadge(ctx, 0xFF131D31));
+        track.setBackground(SettingsTheme.barTrack(ctx, 0xFF131D31));
         LinearLayout.LayoutParams trackLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, SettingsTheme.dp(ctx, 8));
         trackLp.topMargin = SettingsTheme.dp(ctx, 10);

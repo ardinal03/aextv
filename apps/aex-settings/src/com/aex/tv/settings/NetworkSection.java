@@ -292,7 +292,7 @@ public final class NetworkSection {
                 AexStrings.t("Add Hidden Network", "Tambah Jaringan Tersembunyi"),
                 AexStrings.t("Manually connect to a Wi-Fi network that hides its SSID",
                         "Sambungkan manual ke Wi-Fi yang menyembunyikan nama SSID"),
-                AexStrings.t("ADD", "TAMBAH"),
+                null,
                 SettingsTheme.ACCENT_BLUE,
                 new View.OnClickListener() {
                     @Override
@@ -394,19 +394,25 @@ public final class NetworkSection {
 
         card.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Right CONNECTED badge
-        TextView badge = new TextView(ctx);
-        badge.setText(AexStrings.t("CONNECTED", "TERHUBUNG"));
-        badge.setTextColor(SettingsTheme.STATUS_OK);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        badge.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-        badge.setBackground(SettingsTheme.pillBadge(ctx, (SettingsTheme.STATUS_OK & 0x00FFFFFF) | 0x22000000));
-        badge.setPadding(SettingsTheme.dp(ctx, 10), SettingsTheme.dp(ctx, 5),
-                SettingsTheme.dp(ctx, 10), SettingsTheme.dp(ctx, 5));
+        // Right plain status text + chevron (zero pills)
+        TextView statusTv = new TextView(ctx);
+        statusTv.setText(AexStrings.t("Connected", "Terhubung"));
+        statusTv.setTextColor(SettingsTheme.STATUS_OK);
+        statusTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        statusTv.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.leftMargin = SettingsTheme.dp(ctx, 14);
-        card.addView(badge, blp);
+        card.addView(statusTv, blp);
+
+        TextView chev = new TextView(ctx);
+        chev.setText("›");
+        chev.setTextColor(0x6694A3B8);
+        chev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        chlp.leftMargin = SettingsTheme.dp(ctx, 10);
+        card.addView(chev, chlp);
 
         card.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             @Override
@@ -496,15 +502,12 @@ public final class NetworkSection {
         col.addView(s);
         card.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        TextView badge = new TextView(ctx);
-        badge.setText("LAN");
-        badge.setTextColor(SettingsTheme.ACCENT_CYAN);
-        badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        badge.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-        badge.setBackground(SettingsTheme.pillBadge(ctx, (SettingsTheme.ACCENT_CYAN & 0x00FFFFFF) | 0x22000000));
-        badge.setPadding(SettingsTheme.dp(ctx, 10), SettingsTheme.dp(ctx, 5),
-                SettingsTheme.dp(ctx, 10), SettingsTheme.dp(ctx, 5));
-        card.addView(badge);
+        TextView status = new TextView(ctx);
+        status.setText(AexStrings.t("Connected", "Terhubung"));
+        status.setTextColor(SettingsTheme.ACCENT_CYAN);
+        status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        status.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        card.addView(status);
 
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -520,7 +523,7 @@ public final class NetworkSection {
                 ctx,
                 AexStrings.t("Scan Wi-Fi Networks", "Pindai Jaringan Wi-Fi"),
                 AexStrings.t("Refresh available nearby wireless networks", "Segarkan daftar Wi-Fi di sekitar"),
-                isScanningUi ? AexStrings.t("SCANNING...", "MEMINDAI...") : AexStrings.t("SCAN", "PINDAI"),
+                isScanningUi ? AexStrings.t("Scanning...", "Memindai...") : " ",
                 isScanningUi ? SettingsTheme.STATUS_WARN : SettingsTheme.ACCENT_CYAN,
                 new View.OnClickListener() {
                     @Override
@@ -528,21 +531,19 @@ public final class NetworkSection {
                         triggerScan(networksSlot, currentSsid);
                     }
                 });
-        // Capture trailing pill reference for live SCANNING... state updates without rebuilding row
-        if (row.getChildCount() >= 2 && row.getChildAt(row.getChildCount() - 1) instanceof TextView) {
-            activeScanBadge = (TextView) row.getChildAt(row.getChildCount() - 1);
+        // Capture trailing status text (just before chevron) for live Scanning... updates
+        if (row.getChildCount() >= 3 && row.getChildAt(row.getChildCount() - 2) instanceof TextView) {
+            activeScanBadge = (TextView) row.getChildAt(row.getChildCount() - 2);
         }
         return row;
     }
 
     private void updateScanBadgeVisual() {
         if (activeScanBadge == null) return;
-        int col = isScanningUi ? SettingsTheme.STATUS_WARN : SettingsTheme.ACCENT_CYAN;
         activeScanBadge.setText(isScanningUi
-                ? AexStrings.t("SCANNING...", "MEMINDAI...")
-                : AexStrings.t("SCAN", "PINDAI"));
-        activeScanBadge.setTextColor(col);
-        activeScanBadge.setBackground(SettingsTheme.pillBadge(ctx, (col & 0x00FFFFFF) | 0x22000000));
+                ? AexStrings.t("Scanning...", "Memindai...")
+                : "");
+        activeScanBadge.setTextColor(isScanningUi ? SettingsTheme.STATUS_WARN : SettingsTheme.ACCENT_CYAN);
     }
 
     private void updateNetworksSlotSafely() {
@@ -666,13 +667,11 @@ public final class NetworkSection {
 
         row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        // Optional SAVED or CONNECTING pill
+        // Optional clean plain status label (zero pills)
         if (isConnecting) {
-            TextView pill = makeMiniPill(AexStrings.t("CONNECTING", "MENYAMBUNG"), SettingsTheme.ACCENT_CYAN);
-            row.addView(pill);
+            row.addView(makeTrailingLabel(AexStrings.t("Connecting...", "Menyambung..."), SettingsTheme.ACCENT_CYAN));
         } else if (isSaved) {
-            TextView pill = makeMiniPill(AexStrings.t("SAVED", "TERSIMPAN"), SettingsTheme.STATUS_OK);
-            row.addView(pill);
+            row.addView(makeTrailingLabel(AexStrings.t("Saved", "Tersimpan"), SettingsTheme.STATUS_OK));
         }
 
         // Crisp vector padlock icon if secured
@@ -718,15 +717,12 @@ public final class NetworkSection {
         return row;
     }
 
-    private TextView makeMiniPill(String text, int color) {
+    private TextView makeTrailingLabel(String text, int color) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(color);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tv.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-        tv.setBackground(SettingsTheme.pillBadge(ctx, (color & 0x00FFFFFF) | 0x22000000));
-        tv.setPadding(SettingsTheme.dp(ctx, 8), SettingsTheme.dp(ctx, 4),
-                SettingsTheme.dp(ctx, 8), SettingsTheme.dp(ctx, 4));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.leftMargin = SettingsTheme.dp(ctx, 10);

@@ -21,6 +21,7 @@
 ## Changelog
 | Date | Summary |
 |---|---|
+| 2026-12-29 | Eliminated 100% of pill badges across **AEX Settings** (replaced with clean right-aligned typography + subtle `›` chevrons & modern rectangular switches) — live-verified on STB screenshots (`Network` & `System`). |
 | 2026-12-29 | Live-verified **Network v2.2** on STB via screenshots & fixed 3 real-device bugs caught live: real `wlan0` MAC (`58:5F:F6:3B:BA:00` replacing Android 6 `02:00:00:00:00:00`), real IPv4 `Subnet Mask` (`255.255.255.0`), and fixed-width centered `500dp` password modal above IME keyboard. |
 | 2026-12-29 | Deep Network UI/UX & engine hardening (**AEX Settings v2.2**, `69 KB`): added real-time Wi-Fi/Ethernet `BroadcastReceiver` (live phases + wrong-password detection), Wi-Fi & Ethernet Hero Cards + full details modal (`NetworkModals`), crisp vector signal arcs & padlock (`NetworkIcons`), Saved network menu, Add Hidden Network, inline password validation before dismiss, and focus-safe `runFocusSafeSlotUpdate`. |
 | 2026-12-29 | Surgical focus hardening (**AEX Settings v2.1**): fixed `removeAllViews()` focus-teleport bug with Focus Parking View + `isRendering` guard, replaced FocusFinder with deterministic `dispatchKeyEvent` D-pad routing, in-place async Wi-Fi slot, clamped `AexDialog` focus chains — live stress-tested on Apps/Language/Clean Memory with zero focus jumps. |

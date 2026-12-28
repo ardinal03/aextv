@@ -68,7 +68,7 @@ public final class AppsSection {
                 showSystem
                         ? AexStrings.t("Showing all installed & system apps", "Menampilkan semua aplikasi & sistem")
                         : AexStrings.t("Showing user-installed apps only", "Menampilkan aplikasi pengguna saja"),
-                showSystem ? AexStrings.t("ALL", "SEMUA") : AexStrings.t("USER", "PENGGUNA"),
+                showSystem ? AexStrings.t("All", "Semua") : AexStrings.t("User", "Pengguna"),
                 SettingsTheme.ACCENT_CYAN,
                 new View.OnClickListener() {
                     @Override
@@ -155,7 +155,7 @@ public final class AppsSection {
                     item.icon,
                     item.label,
                     item.pkg + (item.version.isEmpty() ? "" : "  •  " + item.version),
-                    item.isSystem ? AexStrings.t("SYSTEM", "SISTEM") : AexStrings.t("APP", "APP"),
+                    item.isSystem ? AexStrings.t("System", "Sistem") : null,
                     item.isSystem ? SettingsTheme.TEXT_SECONDARY : SettingsTheme.ACCENT_BLUE,
                     new View.OnClickListener() {
                         @Override
