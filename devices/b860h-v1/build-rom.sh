@@ -164,6 +164,21 @@ if [ -z "\$(getprop persist.sys.aex_lang)" ]; then
     setprop persist.sys.aex_lang id
 fi
 
+# Safe kernel VM & zRAM tuning for 1 GB RAM STBs
+echo 80 > /proc/sys/vm/swappiness 2>/dev/null || true
+echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
+echo 100 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
+
+# Restore persisted ADB Wi-Fi state if configured
+if [ -f /data/misc/aexsu/adb_wifi ]; then
+    ADB_FLAG="\$(cat /data/misc/aexsu/adb_wifi 2>/dev/null)"
+    if [ "\$ADB_FLAG" = "0" ]; then
+        setprop service.adb.tcp.port -1
+    elif [ "\$ADB_FLAG" = "1" ]; then
+        setprop service.adb.tcp.port 5555
+    fi
+fi
+
 # Restore saved HDMI display mode & overscan axis if present
 if [ -f /data/misc/aexsu/display_mode ]; then
     DMODE="\$(cat /data/misc/aexsu/display_mode 2>/dev/null)"
@@ -172,6 +187,8 @@ fi
 if [ -f /data/misc/aexsu/window_axis ]; then
     WAXIS="\$(cat /data/misc/aexsu/window_axis 2>/dev/null)"
     if [ -n "\$WAXIS" ]; then
+        echo 1 > /sys/class/graphics/fb0/freescale_mode 2>/dev/null
+        echo "0 0 1919 1079" > /sys/class/graphics/fb0/free_scale_axis 2>/dev/null
         echo "\$WAXIS" > /sys/class/graphics/fb0/window_axis 2>/dev/null
         echo 0x10001 > /sys/class/graphics/fb0/free_scale 2>/dev/null
     fi
@@ -187,10 +204,30 @@ if [ ! -e \$MARK ]; then
     touch \$MARK
 fi
 
-pm grant com.aex.tv.settings android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
-pm grant com.aex.tv.settings android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
-
 /system/xbin/aexsud
+
+RAM_MARK=/data/local/AEX_RAM_TUNED_V1
+if [ ! -e \$RAM_MARK ]; then
+    (
+        i=0
+        while [ "\$(getprop sys.boot_completed)" != "1" ] && [ \$i -lt 30 ]; do
+            sleep 1
+            i=\$((i + 1))
+        done
+        pm grant com.aex.tv.settings android.permission.ACCESS_FINE_LOCATION 2>/dev/null || true
+        pm grant com.aex.tv.settings android.permission.ACCESS_COARSE_LOCATION 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.BootBroadcastReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.DreamSetReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.APPInstallSuccessReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.WifiConnectBroadcastReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.MediaEjectReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.ExternalAvailReceiver 2>/dev/null || true
+        pm disable com.zte.iptvclient.android.settings/.common.SettingsService 2>/dev/null || true
+        pm disable com.droidlogic.SubTitleService 2>/dev/null || true
+        pm hide com.droidlogic.SubTitleService 2>/dev/null || true
+        touch \$RAM_MARK
+    ) &
+fi
 EOF
 
 # Ownership & permissions

@@ -1,9 +1,7 @@
 package com.aex.tv.settings;
 
-import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.view.View;
 import android.widget.LinearLayout;
@@ -13,10 +11,11 @@ import java.io.BufferedReader;
 import java.io.FileReader;
 
 /**
- * Hardened System preferences:
- * - Strict input validation for timezone, ADB port, and root policy
- * - Confirmation dialogs before destructive power actions and All Apps root policy
- * - Live bilingual EN/ID sync across AEX Settings & AEX Launcher
+ * AEX Settings v2.0 — System Section:
+ * - Instant live Timezone update (`setprop` + `service call alarm 3` + `TIMEZONE_CHANGED`)
+ * - Persistent ADB Wi-Fi visual toggle switch
+ * - Live bilingual EN/ID switch, AEX Root policy, Power controls & Legacy fallback
+ * - 100% Custom AEX Midnight Modals
  */
 public final class SystemSection {
     private final Context ctx;
@@ -36,7 +35,6 @@ public final class SystemSection {
                 AexStrings.t("Language, timezone, developer ADB, built-in AEX Root, and power controls.",
                         "Bahasa, zona waktu, ADB Wi-Fi, AEX Root bawaan, dan kontrol daya.")));
 
-        // 1. Language (Primary EN, default ID)
         final boolean isId = AexStrings.isIndonesian();
         container.addView(SettingsTheme.actionRow(
                 ctx,
@@ -48,58 +46,64 @@ public final class SystemSection {
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        String next = isId ? "en" : "id";
-                        AexStrings.setLang(ctx, next, onLanguageChanged);
+                        AexStrings.setLang(ctx, isId ? "en" : "id", onLanguageChanged);
                     }
                 }));
 
-        // 2. Timezone
+        container.addView(SettingsTheme.divider(ctx));
+
         final String curTz = AexStrings.getSystemProp("persist.sys.timezone");
         container.addView(SettingsTheme.actionRow(
                 ctx,
                 AexStrings.t("Timezone", "Zona Waktu"),
-                AexStrings.t("Set local clock region", "Atur wilayah jam lokal"),
+                AexStrings.t("Updates system clock immediately without reboot",
+                        "Memperbarui jam sistem langsung tanpa restart"),
                 curTz.isEmpty() ? "Asia/Jakarta" : curTz,
                 SettingsTheme.ACCENT_BLUE,
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
-                        showTimezonePicker();
+                        showTimezonePicker(curTz.isEmpty() ? "Asia/Jakarta" : curTz);
                     }
                 }));
 
-        // 3. ADB over Wi-Fi
+        container.addView(SettingsTheme.divider(ctx));
+
         String adbPort = AexStrings.getSystemProp("service.adb.tcp.port");
         final boolean adbOn = "5555".equals(adbPort);
-        container.addView(SettingsTheme.actionRow(
+        container.addView(SettingsTheme.toggleRow(
                 ctx,
                 "ADB Wi-Fi",
                 adbOn ? AexStrings.t("Listening on port 5555 for wireless debugging",
                         "Aktif di port 5555 untuk koneksi ADB nirkabel")
                         : AexStrings.t("Disabled", "Nonaktif"),
-                adbOn ? "ON :5555" : "OFF",
-                adbOn ? SettingsTheme.STATUS_OK : SettingsTheme.TEXT_MUTED,
+                adbOn,
                 new View.OnClickListener() {
                     @Override
                     public void onClick(View v) {
                         final String nextPort = adbOn ? "-1" : "5555";
-                        RootShell.execAsync(
-                                "setprop service.adb.tcp.port " + nextPort + "; stop adbd; start adbd",
-                                new RootShell.Callback() {
-                                    @Override
-                                    public void onResult(int code, String out) {
-                                        if (!RootShell.isUiAlive(ctx)) return;
-                                        Toast.makeText(ctx,
-                                                adbOn ? AexStrings.t("ADB Wi-Fi disabled", "ADB Wi-Fi dimatikan")
-                                                        : AexStrings.t("ADB Wi-Fi enabled (:5555)", "ADB Wi-Fi aktif (:5555)"),
-                                                Toast.LENGTH_SHORT).show();
-                                        onRefresh.run();
-                                    }
-                                });
+                        final String persistFlag = adbOn ? "0" : "1";
+                        String cmd = "mkdir -p /data/misc/aexsu"
+                                + " && echo " + persistFlag + " > /data/misc/aexsu/adb_wifi"
+                                + " && chmod 644 /data/misc/aexsu/adb_wifi"
+                                + "; setprop service.adb.tcp.port " + nextPort
+                                + "; stop adbd; start adbd";
+                        RootShell.execAsync(cmd, new RootShell.Callback() {
+                            @Override
+                            public void onResult(int code, String out) {
+                                if (!RootShell.isUiAlive(ctx)) return;
+                                Toast.makeText(ctx,
+                                        adbOn ? AexStrings.t("ADB Wi-Fi disabled", "ADB Wi-Fi dimatikan")
+                                                : AexStrings.t("ADB Wi-Fi enabled (:5555)", "ADB Wi-Fi aktif (:5555)"),
+                                        Toast.LENGTH_SHORT).show();
+                                onRefresh.run();
+                            }
+                        });
                     }
                 }));
 
-        // 4. Built-in AEX Root Access policy (/data/misc/aexsu/policy)
+        container.addView(SettingsTheme.divider(ctx));
+
         final int policy = readRootPolicy();
         String policyLabel = policy == 2
                 ? AexStrings.t("ALL APPS", "SEMUA APP")
@@ -122,7 +126,6 @@ public final class SystemSection {
                     }
                 }));
 
-        // 5. Power & Maintenance
         container.addView(SettingsTheme.groupHeader(ctx,
                 AexStrings.t("POWER & MAINTENANCE", "DAYA & PEMELIHARAAN")));
 
@@ -140,12 +143,13 @@ public final class SystemSection {
                     }
                 }));
 
-        // 6. Emergency fallback to stock ZTE Settings (hidden utility)
+        container.addView(SettingsTheme.divider(ctx));
+
         container.addView(SettingsTheme.actionRow(
                 ctx,
                 AexStrings.t("Legacy Hardware Settings", "Pengaturan Pabrik Bawaan"),
-                AexStrings.t("Fallback for low-level LAN / factory hardware options",
-                        "Cadangan darurat untuk pengaturan bawaan perangkat"),
+                AexStrings.t("On-demand fallback (0 MB background RAM)",
+                        "Cadangan darurat (0 MB RAM saat tidak dibuka)"),
                 "FALLBACK",
                 SettingsTheme.TEXT_MUTED,
                 new View.OnClickListener() {
@@ -165,7 +169,7 @@ public final class SystemSection {
                 }));
     }
 
-    private void showTimezonePicker() {
+    private void showTimezonePicker(String current) {
         final String[] zones = new String[]{"Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "UTC"};
         String[] labels = new String[]{
                 "WIB — Asia/Jakarta (UTC+7)",
@@ -173,55 +177,64 @@ public final class SystemSection {
                 "WIT — Asia/Jayapura (UTC+9)",
                 "UTC (UTC+0)"
         };
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(AexStrings.t("Select Timezone", "Pilih Zona Waktu"))
-                .setItems(labels, new DialogInterface.OnClickListener() {
+        int checked = 0;
+        for (int i = 0; i < zones.length; i++) {
+            if (zones[i].equals(current)) checked = i;
+        }
+        AexDialog.showPicker(ctx,
+                AexStrings.t("Select Timezone", "Pilih Zona Waktu"),
+                AexStrings.t("System clock updates immediately.", "Jam sistem langsung menyesuaikan."),
+                labels, checked, new AexDialog.OnPickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, int which) {
+                    public void onPick(int which) {
                         final String tz = zones[which];
                         if (!RootShell.isValidTimezone(tz)) return;
-                        RootShell.execAsync("setprop persist.sys.timezone " + tz, new RootShell.Callback() {
+                        String cmd = "setprop persist.sys.timezone " + tz
+                                + "; service call alarm 3 s16 " + tz + " >/dev/null 2>&1"
+                                + "; am broadcast -a android.intent.action.TIMEZONE_CHANGED --es time-zone " + tz + " >/dev/null 2>&1";
+                        RootShell.execAsync(cmd, new RootShell.Callback() {
                             @Override
                             public void onResult(int code, String out) {
                                 if (!RootShell.isUiAlive(ctx)) return;
-                                Toast.makeText(ctx, AexStrings.t("Timezone: ", "Zona waktu: ") + tz, Toast.LENGTH_SHORT).show();
+                                Toast.makeText(ctx, AexStrings.t("Timezone updated: ", "Zona waktu diperbarui: ") + tz,
+                                        Toast.LENGTH_SHORT).show();
                                 onRefresh.run();
                             }
                         });
                     }
-                })
-                .show();
+                });
     }
 
     private void showRootPolicyPicker(int current) {
         String[] labels = new String[]{
-                AexStrings.t("Disabled (AEX OS internal only)", "Nonaktif (Hanya internal AEX OS)") + (current == 0 ? "  ✓" : ""),
-                AexStrings.t("ADB & System Only (Recommended)", "ADB & Sistem Saja (Disarankan)") + (current == 1 ? "  ✓" : ""),
-                AexStrings.t("All Apps", "Semua Aplikasi") + (current == 2 ? "  ✓" : "")
+                AexStrings.t("Disabled (AEX OS internal only)", "Nonaktif (Hanya internal AEX OS)"),
+                AexStrings.t("ADB & System Only (Recommended)", "ADB & Sistem Saja (Disarankan)"),
+                AexStrings.t("All Apps", "Semua Aplikasi")
         };
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(AexStrings.t("AEX Root Policy", "Kebijakan AEX Root"))
-                .setItems(labels, new DialogInterface.OnClickListener() {
+        AexDialog.showPicker(ctx,
+                AexStrings.t("AEX Root Policy", "Kebijakan AEX Root"),
+                AexStrings.t("Controls which callers may invoke su via aexsud.",
+                        "Mengatur siapa saja yang boleh menjalankan su lewat aexsud."),
+                labels, current, new AexDialog.OnPickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, final int which) {
-                        if (which < 0 || which > 2) return;
+                    public void onPick(int which) {
                         if (which == 2) {
-                            new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                                    .setTitle(AexStrings.t("Allow Root for All Apps?", "Izinkan Root Semua Aplikasi?"))
-                                    .setMessage(AexStrings.t(
-                                            "Any installed app will be able to run root commands without prompting. Use only if needed.",
-                                            "Semua aplikasi terpasang dapat menjalankan perintah root tanpa konfirmasi. Aktifkan hanya jika perlu."))
-                                    .setPositiveButton(AexStrings.t("Enable", "Aktifkan"), new DialogInterface.OnClickListener() {
-                                        @Override public void onClick(DialogInterface d, int w) { writeRootPolicy(2); }
-                                    })
-                                    .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
-                                    .show();
+                            AexDialog.showConfirm(
+                                    ctx,
+                                    AexStrings.t("Allow Root for All Apps?", "Izinkan Root Semua Aplikasi?"),
+                                    AexStrings.t(
+                                            "Any installed app will be able to run root commands without prompting. Enable only if needed.",
+                                            "Semua aplikasi terpasang dapat menjalankan perintah root tanpa konfirmasi. Aktifkan hanya jika perlu."),
+                                    AexStrings.t("Enable", "Aktifkan"),
+                                    true,
+                                    new Runnable() {
+                                        @Override public void run() { writeRootPolicy(2); }
+                                    });
                         } else {
                             writeRootPolicy(which);
                         }
                     }
-                })
-                .show();
+                });
     }
 
     private void writeRootPolicy(int policy) {
@@ -247,27 +260,28 @@ public final class SystemSection {
                 AexStrings.t("Reboot to USB Flash Mode", "Masuk Mode Flash USB")
         };
         final String[] cmds = new String[]{"reboot", "reboot -p", "reboot recovery", "reboot update"};
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(AexStrings.t("Power Options", "Kontrol Daya"))
-                .setItems(labels, new DialogInterface.OnClickListener() {
+        AexDialog.showPicker(ctx,
+                AexStrings.t("Power Options", "Kontrol Daya"),
+                AexStrings.t("Select a power action.", "Pilih tindakan daya."),
+                labels, -1, new AexDialog.OnPickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, final int which) {
-                        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                                .setTitle(labels[which] + "?")
-                                .setMessage(AexStrings.t("Confirm power action on this STB.",
-                                        "Konfirmasi aksi daya pada STB ini."))
-                                .setPositiveButton(AexStrings.t("Confirm", "Lanjutkan"), new DialogInterface.OnClickListener() {
+                    public void onPick(final int which) {
+                        AexDialog.showConfirm(
+                                ctx,
+                                labels[which] + "?",
+                                AexStrings.t("Confirm power action on this STB.",
+                                        "Konfirmasi aksi daya pada STB ini."),
+                                AexStrings.t("Confirm", "Lanjutkan"),
+                                which >= 1,
+                                new Runnable() {
                                     @Override
-                                    public void onClick(DialogInterface d, int w) {
+                                    public void run() {
                                         Toast.makeText(ctx, labels[which] + "...", Toast.LENGTH_SHORT).show();
                                         RootShell.execAsync(cmds[which], null);
                                     }
-                                })
-                                .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
-                                .show();
+                                });
                     }
-                })
-                .show();
+                });
     }
 
     private static int readRootPolicy() {

@@ -13,12 +13,19 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * AEX Settings v1.1 — Hardened 2-pane modern TV Settings app
- * with live bilingual refresh (including sidebar subtitle) and D-pad focus preservation.
+ * AEX Settings v2.0 — tvOS Floating Minimalist 2-Pane TV Shell.
+ * Implements strict Locked Active Tab D-pad routing:
+ * - Left from any right-pane row ALWAYS returns to the active sidebar tab.
+ * - Up/Down edges are clamped cleanly to prevent erratic focus jumps.
  */
 public class SettingsActivity extends Activity {
     private static final int NAV_COUNT = 5;
+    private static final int NAV_ID_BASE = 0x7A0010;
+    private static final int CONTENT_ID_BASE = 0x7A1000;
 
     private int activeIndex = 0;
     private TextView sidebarSubtitle;
@@ -38,6 +45,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AexStrings.refresh();
 
         Runnable refreshCurrent = new Runnable() {
             @Override
@@ -55,9 +63,11 @@ public class SettingsActivity extends Activity {
 
         networkSection = new NetworkSection(this, refreshCurrent);
         displaySection = new DisplaySection(this, refreshCurrent);
-        appsSection = new AppsSection(this, refreshCurrent);
+        appsSection = new AppsSection(this, refreshCurrent, new Runnable() {
+            @Override public void run() { wireContentFocusLocks(); }
+        });
         systemSection = new SystemSection(this, refreshCurrent, onLangChanged);
-        aboutSection = new AboutSection(this);
+        aboutSection = new AboutSection(this, refreshCurrent);
 
         setContentView(buildRootLayout());
         renderActiveSection(false, false);
@@ -67,6 +77,13 @@ public class SettingsActivity extends Activity {
                 @Override public void run() { navItems[0].requestFocus(); }
             });
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        AexStrings.refresh();
+        rebuildSidebarLabels();
     }
 
     @Override
@@ -93,7 +110,7 @@ public class SettingsActivity extends Activity {
         LinearLayout split = new LinearLayout(this);
         split.setOrientation(LinearLayout.HORIZONTAL);
 
-        // Left Sidebar (256dp)
+        // Left Sidebar (248dp)
         LinearLayout sidebar = new LinearLayout(this);
         sidebar.setOrientation(LinearLayout.VERTICAL);
         sidebar.setBackgroundColor(SettingsTheme.BG_SIDEBAR);
@@ -101,7 +118,6 @@ public class SettingsActivity extends Activity {
         int spV = SettingsTheme.dp(this, 30);
         sidebar.setPadding(spH, spV, spH, spV);
 
-        // Brand Header: AEX [TV] / Settings
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.HORIZONTAL);
         brand.setGravity(Gravity.CENTER_VERTICAL);
@@ -138,7 +154,7 @@ public class SettingsActivity extends Activity {
         LinearLayout.LayoutParams subLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         subLp.topMargin = SettingsTheme.dp(this, 6);
-        subLp.bottomMargin = SettingsTheme.dp(this, 24);
+        subLp.bottomMargin = SettingsTheme.dp(this, 26);
         sidebar.addView(sidebarSubtitle, subLp);
 
         sidebarList = new LinearLayout(this);
@@ -154,13 +170,12 @@ public class SettingsActivity extends Activity {
         sidebar.addView(foot);
 
         split.addView(sidebar, new LinearLayout.LayoutParams(
-                SettingsTheme.dp(this, 256), ViewGroup.LayoutParams.MATCH_PARENT));
+                SettingsTheme.dp(this, 248), ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Vertical hairline divider
         View vDiv = new View(this);
-        vDiv.setBackgroundColor(SettingsTheme.BORDER_SUBTLE);
+        vDiv.setBackgroundColor(SettingsTheme.DIVIDER);
         split.addView(vDiv, new LinearLayout.LayoutParams(
-                SettingsTheme.dp(this, 1), ViewGroup.LayoutParams.MATCH_PARENT));
+                Math.max(1, SettingsTheme.dp(this, 1)), ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Right Content Pane
         contentScroll = new ScrollView(this);
@@ -172,8 +187,8 @@ public class SettingsActivity extends Activity {
         contentPane.setOrientation(LinearLayout.VERTICAL);
         contentPane.setClipChildren(false);
         contentPane.setClipToPadding(false);
-        int cpH = SettingsTheme.dp(this, 40);
-        int cpV = SettingsTheme.dp(this, 32);
+        int cpH = SettingsTheme.dp(this, 36);
+        int cpV = SettingsTheme.dp(this, 30);
         contentPane.setPadding(cpH, cpV, cpH, cpV);
 
         contentScroll.addView(contentPane, new FrameLayout.LayoutParams(
@@ -204,6 +219,7 @@ public class SettingsActivity extends Activity {
         for (int i = 0; i < NAV_COUNT; i++) {
             final int idx = i;
             final LinearLayout item = new LinearLayout(this);
+            item.setId(NAV_ID_BASE + i);
             item.setOrientation(LinearLayout.HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             item.setFocusable(true);
@@ -227,6 +243,11 @@ public class SettingsActivity extends Activity {
             navItems[i] = item;
             navIcons[i] = iv;
             navLabels[i] = tv;
+
+            // Clamp vertical navigation inside sidebar cleanly
+            item.setNextFocusLeftId(NAV_ID_BASE + i);
+            item.setNextFocusUpId(NAV_ID_BASE + Math.max(0, i - 1));
+            item.setNextFocusDownId(NAV_ID_BASE + Math.min(NAV_COUNT - 1, i + 1));
 
             item.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
@@ -282,13 +303,14 @@ public class SettingsActivity extends Activity {
     private void renderActiveSection(boolean focusFirstChild, boolean preserveContentFocus) {
         if (isFinishing() || isDestroyed() || contentPane == null) return;
 
-        int focusedChildIdx = -1;
+        int focusedFocusableRank = -1;
         if (preserveContentFocus) {
             View curFocus = getCurrentFocus();
             if (curFocus != null) {
-                for (int i = 0; i < contentPane.getChildCount(); i++) {
-                    if (contentPane.getChildAt(i) == curFocus) {
-                        focusedChildIdx = i;
+                List<View> oldFocusables = collectFocusableRows(contentPane);
+                for (int i = 0; i < oldFocusables.size(); i++) {
+                    if (oldFocusables.get(i) == curFocus) {
+                        focusedFocusableRank = i;
                         break;
                     }
                 }
@@ -312,24 +334,52 @@ public class SettingsActivity extends Activity {
             aboutSection.render(contentPane);
         }
 
-        if (focusFirstChild) {
-            focusFocusableAtOrAfter(0);
-        } else if (focusedChildIdx >= 0) {
-            if (!focusFocusableAtOrAfter(focusedChildIdx)) {
-                focusFocusableAtOrAfter(0);
-            }
+        List<View> newFocusables = wireContentFocusLocks();
+
+        if (focusFirstChild && !newFocusables.isEmpty()) {
+            newFocusables.get(0).requestFocus();
+        } else if (focusedFocusableRank >= 0 && !newFocusables.isEmpty()) {
+            int targetIdx = Math.min(focusedFocusableRank, newFocusables.size() - 1);
+            newFocusables.get(targetIdx).requestFocus();
         }
     }
 
-    private boolean focusFocusableAtOrAfter(int startIdx) {
-        for (int i = Math.min(startIdx, Math.max(0, contentPane.getChildCount() - 1));
-             i < contentPane.getChildCount(); i++) {
-            View child = contentPane.getChildAt(i);
-            if (child != null && child.isFocusable()) {
-                child.requestFocus();
-                return true;
+    /** Explicitly lock D-pad Left -> active sidebar tab and Up/Down chain inside contentPane. */
+    private List<View> wireContentFocusLocks() {
+        List<View> rows = collectFocusableRows(contentPane);
+        int activeNavId = NAV_ID_BASE + activeIndex;
+
+        for (int i = 0; i < rows.size(); i++) {
+            View v = rows.get(i);
+            int id = CONTENT_ID_BASE + i;
+            v.setId(id);
+            v.setNextFocusLeftId(activeNavId);
+            v.setNextFocusRightId(id);
+            v.setNextFocusUpId(i == 0 ? id : (CONTENT_ID_BASE + i - 1));
+            v.setNextFocusDownId(i == rows.size() - 1 ? id : (CONTENT_ID_BASE + i + 1));
+        }
+
+        int firstRightId = rows.isEmpty() ? activeNavId : CONTENT_ID_BASE;
+        for (int i = 0; i < NAV_COUNT; i++) {
+            if (navItems[i] != null) {
+                navItems[i].setNextFocusRightId(i == activeIndex ? firstRightId : (NAV_ID_BASE + i));
             }
         }
-        return false;
+        return rows;
+    }
+
+    private static List<View> collectFocusableRows(ViewGroup parent) {
+        List<View> out = new ArrayList<View>();
+        if (parent == null) return out;
+        for (int i = 0; i < parent.getChildCount(); i++) {
+            View child = parent.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE) continue;
+            if (child.isFocusable()) {
+                out.add(child);
+            } else if (child instanceof ViewGroup) {
+                out.addAll(collectFocusableRows((ViewGroup) child));
+            }
+        }
+        return out;
     }
 }

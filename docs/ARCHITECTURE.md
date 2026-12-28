@@ -5,7 +5,7 @@
 +-------------------------------------------------------------------+
 |  AEX TV UI Layer (minSdk 23, pure Android SDK, zero bloat)        |
 |   - AEX Launcher (com.aex.tv.launcher)  [37 KB, v2.2, HOME]       |
-|   - AEX Settings (com.aex.tv.settings)  [45 KB, v1.1, SETTINGS]   |
+|   - AEX Settings (com.aex.tv.settings)  [57 KB, v2.0, SETTINGS]   |
 |   - AEXTube      (com.aextube.tv)       [6 MB, IPTV/Streaming]    |
 +-------------------------------------------------------------------+
 |  OS Services & Runtime Layer (/system)                            |

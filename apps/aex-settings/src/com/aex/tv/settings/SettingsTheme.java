@@ -20,21 +20,23 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Shared AEX TV 2026 visual design system for AEX Settings:
- * - Midnight atmospheric backdrop (#070a10 + subtle AEX blue bloom)
- * - Clean 8dp modern corners, Electric Blue (#4f8cff) & Cyan (#38bdf8) accents
- * - Reusable crisp TV setting rows, badges, and vector sidebar icons
+ * AEX Settings v2.0 — tvOS Floating Minimalist Design System.
+ * Zero stiff boxes on idle rows, crisp Electric Blue focus highlight,
+ * visual ON/OFF toggle switches, and zero-allocation cached focus states.
  */
 public final class SettingsTheme {
     public static final int BG_BASE = 0xFF070A10;
-    public static final int BG_SIDEBAR = 0xCC0B111E;
-    public static final int BG_CARD = 0xCC11192B;
-    public static final int BG_CARD_FOCUSED = 0xFF1A2844;
-    public static final int BG_NAV_ACTIVE = 0xFF17243D;
+    public static final int BG_SIDEBAR = 0xD90A101D;
+    public static final int BG_MODAL = 0xF50D1526;
+    public static final int BG_ROW_IDLE = 0x00000000;
+    public static final int BG_ROW_FOCUSED = 0xE61B2C4E;
+    public static final int BG_NAV_ACTIVE = 0x4438BDF8;
+    public static final int DIVIDER = 0x18FFFFFF;
     public static final int BORDER_SUBTLE = 0x26FFFFFF;
     public static final int ACCENT_BLUE = 0xFF4F8CFF;
     public static final int ACCENT_CYAN = 0xFF38BDF8;
@@ -44,6 +46,8 @@ public final class SettingsTheme {
     public static final int STATUS_OK = 0xFF4ADE80;
     public static final int STATUS_WARN = 0xFFF59E0B;
     public static final int STATUS_DANGER = 0xFFEF4444;
+
+    private static final DecelerateInterpolator INTERP = new DecelerateInterpolator();
 
     private SettingsTheme() {}
 
@@ -63,15 +67,15 @@ public final class SettingsTheme {
                 super.onBoundsChange(b);
                 if (b.width() <= 0 || b.height() <= 0) return;
                 basePaint.setShader(new LinearGradient(
-                        0f, 0f, b.width() * 0.5f, b.height(),
+                        0f, 0f, b.width() * 0.45f, b.height(),
                         0xFF0B1224, 0xFF050811, Shader.TileMode.CLAMP));
                 bloomA.setShader(new RadialGradient(
-                        b.width() * 0.20f, b.height() * 0.16f, b.width() * 0.55f,
-                        new int[]{0x384F8CFF, 0x124F8CFF, Color.TRANSPARENT},
-                        new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP));
+                        b.width() * 0.22f, b.height() * 0.14f, b.width() * 0.60f,
+                        new int[]{0x424F8CFF, 0x164F8CFF, Color.TRANSPARENT},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
                 bloomB.setShader(new RadialGradient(
-                        b.width() * 0.88f, b.height() * 0.90f, b.width() * 0.45f,
-                        new int[]{0x2838BDF8, Color.TRANSPARENT},
+                        b.width() * 0.88f, b.height() * 0.88f, b.width() * 0.48f,
+                        new int[]{0x2E38BDF8, Color.TRANSPARENT},
                         new float[]{0f, 1f}, Shader.TileMode.CLAMP));
             }
 
@@ -89,12 +93,52 @@ public final class SettingsTheme {
         };
     }
 
-    public static GradientDrawable cardBg(Context ctx, boolean focused) {
+    public static GradientDrawable floatingRowBg(Context ctx, boolean focused) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.RECTANGLE);
         d.setCornerRadius(dp(ctx, 8));
-        d.setColor(focused ? BG_CARD_FOCUSED : BG_CARD);
-        d.setStroke(dp(ctx, focused ? 2.0f : 1.0f), focused ? ACCENT_BLUE : BORDER_SUBTLE);
+        if (focused) {
+            d.setColor(BG_ROW_FOCUSED);
+            d.setStroke(dp(ctx, 1.5f), ACCENT_BLUE);
+        } else {
+            d.setColor(BG_ROW_IDLE);
+        }
+        return d;
+    }
+
+    public static GradientDrawable surfaceCardBg(Context ctx, boolean focused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(ctx, 8));
+        d.setColor(focused ? BG_ROW_FOCUSED : 0x80101828);
+        d.setStroke(dp(ctx, focused ? 1.5f : 1.0f), focused ? ACCENT_BLUE : 0x1EFFFFFF);
+        return d;
+    }
+
+    public static GradientDrawable modalBg(Context ctx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(ctx, 10));
+        d.setColor(BG_MODAL);
+        d.setStroke(dp(ctx, 1.2f), 0x444F8CFF);
+        return d;
+    }
+
+    public static GradientDrawable buttonBg(Context ctx, boolean primary, boolean destructive, boolean focused) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.RECTANGLE);
+        d.setCornerRadius(dp(ctx, 8));
+        int accent = destructive ? STATUS_DANGER : ACCENT_BLUE;
+        if (focused) {
+            d.setColor(accent);
+            d.setStroke(dp(ctx, 1.5f), 0xEEFFFFFF);
+        } else if (primary) {
+            d.setColor((accent & 0x00FFFFFF) | 0x33000000);
+            d.setStroke(dp(ctx, 1.0f), accent);
+        } else {
+            d.setColor(0x22FFFFFF);
+            d.setStroke(dp(ctx, 1.0f), 0x26FFFFFF);
+        }
         return d;
     }
 
@@ -105,8 +149,8 @@ public final class SettingsTheme {
         if (focused) {
             d.setColor(ACCENT_BLUE);
         } else if (selected) {
-            d.setColor(BG_NAV_ACTIVE);
-            d.setStroke(dp(ctx, 1.0f), 0x444F8CFF);
+            d.setColor(0x2838BDF8);
+            d.setStroke(dp(ctx, 1.0f), 0x4438BDF8);
         } else {
             d.setColor(Color.TRANSPARENT);
         }
@@ -130,14 +174,27 @@ public final class SettingsTheme {
         return d;
     }
 
+    public static View divider(Context ctx) {
+        View v = new View(ctx);
+        v.setBackgroundColor(DIVIDER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(ctx, 1)));
+        lp.leftMargin = dp(ctx, 16);
+        lp.rightMargin = dp(ctx, 16);
+        v.setLayoutParams(lp);
+        return v;
+    }
+
     public static TextView sectionTitle(Context ctx, String text) {
         TextView tv = new TextView(ctx);
         tv.setText(text);
         tv.setTextColor(TEXT_PRIMARY);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         tv.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+        tv.setLetterSpacing(0.01f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(ctx, 16);
         lp.bottomMargin = dp(ctx, 4);
         tv.setLayoutParams(lp);
         return tv;
@@ -150,6 +207,7 @@ public final class SettingsTheme {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(ctx, 16);
         lp.bottomMargin = dp(ctx, 18);
         tv.setLayoutParams(lp);
         return tv;
@@ -164,10 +222,41 @@ public final class SettingsTheme {
         tv.setLetterSpacing(0.14f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(ctx, 14);
-        lp.bottomMargin = dp(ctx, 8);
+        lp.leftMargin = dp(ctx, 16);
+        lp.topMargin = dp(ctx, 16);
+        lp.bottomMargin = dp(ctx, 6);
         tv.setLayoutParams(lp);
         return tv;
+    }
+
+    /** Clean tvOS floating row with optional leading drawable & trailing pill/value. */
+    public static LinearLayout actionRow(
+            final Context ctx,
+            Drawable leadingIcon,
+            String title,
+            String subtitle,
+            String trailing,
+            int trailingColor,
+            View.OnClickListener onClick) {
+
+        final LinearLayout row = buildBaseRow(ctx, leadingIcon, title, subtitle);
+
+        if (trailing != null && !trailing.isEmpty()) {
+            TextView tvTrail = new TextView(ctx);
+            tvTrail.setText(trailing);
+            tvTrail.setTextColor(trailingColor);
+            tvTrail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            tvTrail.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
+            tvTrail.setBackground(pillBadge(ctx, (trailingColor & 0x00FFFFFF) | 0x22000000));
+            tvTrail.setPadding(dp(ctx, 11), dp(ctx, 5), dp(ctx, 11), dp(ctx, 5));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            tlp.leftMargin = dp(ctx, 14);
+            row.addView(tvTrail, tlp);
+        }
+
+        attachRowFocusAndClick(ctx, row, onClick);
+        return row;
     }
 
     public static LinearLayout actionRow(
@@ -177,15 +266,48 @@ public final class SettingsTheme {
             String trailing,
             int trailingColor,
             View.OnClickListener onClick) {
+        return actionRow(ctx, null, title, subtitle, trailing, trailingColor, onClick);
+    }
 
-        final LinearLayout row = new LinearLayout(ctx);
+    /** Modern tvOS floating row with a crisp drawn ON/OFF visual toggle switch. */
+    public static LinearLayout toggleRow(
+            final Context ctx,
+            String title,
+            String subtitle,
+            final boolean checked,
+            View.OnClickListener onClick) {
+
+        final LinearLayout row = buildBaseRow(ctx, null, title, subtitle);
+
+        ImageView sw = new ImageView(ctx);
+        sw.setImageDrawable(toggleSwitchDrawable(ctx, checked));
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 24));
+        slp.leftMargin = dp(ctx, 14);
+        row.addView(sw, slp);
+
+        attachRowFocusAndClick(ctx, row, onClick);
+        return row;
+    }
+
+    private static LinearLayout buildBaseRow(
+            Context ctx, Drawable leadingIcon, String title, String subtitle) {
+        LinearLayout row = new LinearLayout(ctx);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);
-        row.setBackground(cardBg(ctx, false));
-        row.setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, 18), dp(ctx, 14));
+        row.setPadding(dp(ctx, 16), dp(ctx, 13), dp(ctx, 16), dp(ctx, 13));
+
+        if (leadingIcon != null) {
+            ImageView iv = new ImageView(ctx);
+            iv.setImageDrawable(leadingIcon);
+            iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int sz = dp(ctx, 32);
+            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(sz, sz);
+            ilp.rightMargin = dp(ctx, 14);
+            row.addView(iv, ilp);
+        }
 
         LinearLayout textCol = new LinearLayout(ctx);
         textCol.setOrientation(LinearLayout.VERTICAL);
@@ -215,42 +337,69 @@ public final class SettingsTheme {
         row.addView(textCol, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        if (trailing != null && !trailing.isEmpty()) {
-            TextView tvTrail = new TextView(ctx);
-            tvTrail.setText(trailing);
-            tvTrail.setTextColor(trailingColor);
-            tvTrail.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            tvTrail.setTypeface(Typeface.SANS_SERIF, Typeface.BOLD);
-            tvTrail.setBackground(pillBadge(ctx, (trailingColor & 0x00FFFFFF) | 0x22000000));
-            tvTrail.setPadding(dp(ctx, 10), dp(ctx, 5), dp(ctx, 10), dp(ctx, 5));
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            tlp.leftMargin = dp(ctx, 14);
-            row.addView(tvTrail, tlp);
-        }
-
-        row.setOnClickListener(onClick);
-        row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                row.setBackground(cardBg(ctx, hasFocus));
-                v.animate()
-                        .scaleX(hasFocus ? 1.015f : 1.0f)
-                        .scaleY(hasFocus ? 1.015f : 1.0f)
-                        .setDuration(110)
-                        .setInterpolator(new DecelerateInterpolator())
-                        .start();
-            }
-        });
-
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(ctx, 10);
+        lp.bottomMargin = dp(ctx, 4);
         row.setLayoutParams(lp);
         return row;
     }
 
-    // Crisp vector sidebar icons
+    private static void attachRowFocusAndClick(
+            Context ctx, final LinearLayout row, View.OnClickListener onClick) {
+        final Drawable idleBg = floatingRowBg(ctx, false);
+        final Drawable focusBg = floatingRowBg(ctx, true);
+        row.setBackground(idleBg);
+        row.setOnClickListener(onClick);
+        row.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                row.setBackground(hasFocus ? focusBg : idleBg);
+                v.animate()
+                        .scaleX(hasFocus ? 1.015f : 1.0f)
+                        .scaleY(hasFocus ? 1.015f : 1.0f)
+                        .setDuration(110)
+                        .setInterpolator(INTERP)
+                        .start();
+            }
+        });
+    }
+
+    public static Drawable toggleSwitchDrawable(final Context ctx, final boolean on) {
+        return new Drawable() {
+            private final Paint trackPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Paint thumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+            @Override
+            public void draw(Canvas c) {
+                Rect b = getBounds();
+                float w = b.width();
+                float h = b.height();
+                float r = h / 2f;
+
+                trackPaint.setStyle(Paint.Style.FILL);
+                trackPaint.setColor(on ? ACCENT_BLUE : 0xFF1E293B);
+                c.drawRoundRect(new RectF(b.left, b.top, b.right, b.bottom), r, r, trackPaint);
+
+                trackPaint.setStyle(Paint.Style.STROKE);
+                trackPaint.setStrokeWidth(dp(ctx, 1));
+                trackPaint.setColor(on ? ACCENT_CYAN : 0x44FFFFFF);
+                c.drawRoundRect(new RectF(b.left + 1, b.top + 1, b.right - 1, b.bottom - 1), r, r, trackPaint);
+
+                float pad = h * 0.14f;
+                float tr = (h - pad * 2f) / 2f;
+                float cx = on ? (b.right - pad - tr) : (b.left + pad + tr);
+                float cy = b.exactCenterY();
+                thumbPaint.setColor(on ? 0xFFFFFFFF : 0xFF94A3B8);
+                c.drawCircle(cx, cy, tr, thumbPaint);
+            }
+
+            @Override public void setAlpha(int alpha) {}
+            @Override public void setColorFilter(ColorFilter cf) {}
+            @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+        };
+    }
+
+    /** Crisp vector sidebar icons. */
     public static Drawable navIcon(final int index, final int color) {
         return new Drawable() {
             private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);

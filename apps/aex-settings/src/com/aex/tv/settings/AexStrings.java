@@ -16,6 +16,10 @@ public final class AexStrings {
 
     private AexStrings() {}
 
+    public static void refresh() {
+        cachedLang = null;
+    }
+
     public static String getLang() {
         if (cachedLang != null) return cachedLang;
         String prop = getSystemProp("persist.sys.aex_lang");

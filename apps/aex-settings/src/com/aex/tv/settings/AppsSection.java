@@ -1,12 +1,13 @@
 package com.aex.tv.settings;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.Toast;
@@ -17,21 +18,41 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Hardened installed application manager:
- * - Strict package-name validation before any root command
- * - Protects core AEX OS apps from accidental self-stop / data wipe
- * - Confirmation dialogs before Clear Data & Uninstall
+ * AEX Settings v2.0 — Async Application Manager:
+ * - Loads installed packages + labels + real app icons off the UI thread (zero lag)
+ * - Custom AEX Midnight action picker & destructive confirmation modals
+ * - Checks actual root exit code so toasts accurately report success/failure
  */
 public final class AppsSection {
+    private static final class AppItem {
+        final String pkg;
+        final String label;
+        final String version;
+        final boolean isSystem;
+        final Drawable icon;
+
+        AppItem(String pkg, String label, String version, boolean isSystem, Drawable icon) {
+            this.pkg = pkg;
+            this.label = label;
+            this.version = version;
+            this.isSystem = isSystem;
+            this.icon = icon;
+        }
+    }
+
     private final Context ctx;
     private final PackageManager pm;
     private final Runnable onRefresh;
+    private final Runnable onFocusRewire;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private boolean showSystem = false;
+    private int loadGeneration = 0;
 
-    public AppsSection(Context ctx, Runnable onRefresh) {
+    public AppsSection(Context ctx, Runnable onRefresh, Runnable onFocusRewire) {
         this.ctx = ctx;
         this.pm = ctx.getPackageManager();
         this.onRefresh = onRefresh;
+        this.onFocusRewire = onFocusRewire;
     }
 
     public void render(LinearLayout container) {
@@ -57,29 +78,62 @@ public final class AppsSection {
                     }
                 }));
 
-        List<PackageInfo> pkgs = pm.getInstalledPackages(0);
-        List<PackageInfo> filtered = new ArrayList<PackageInfo>();
-        for (PackageInfo pi : pkgs) {
-            if (pi.applicationInfo == null) continue;
-            boolean isSys = (pi.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-            if (!showSystem && isSys) continue;
-            filtered.add(pi);
-        }
+        final LinearLayout listSlot = new LinearLayout(ctx);
+        listSlot.setOrientation(LinearLayout.VERTICAL);
+        listSlot.addView(SettingsTheme.groupHeader(ctx,
+                AexStrings.t("LOADING APPS...", "MEMUAT APLIKASI...")));
+        container.addView(listSlot);
 
-        Collections.sort(filtered, new Comparator<PackageInfo>() {
+        final int gen = ++loadGeneration;
+        final boolean includeSys = showSystem;
+
+        new Thread(new Runnable() {
             @Override
-            public int compare(PackageInfo a, PackageInfo b) {
-                String la = String.valueOf(a.applicationInfo.loadLabel(pm));
-                String lb = String.valueOf(b.applicationInfo.loadLabel(pm));
-                return la.compareToIgnoreCase(lb);
+            public void run() {
+                final List<AppItem> loaded = loadInstalled(includeSys);
+                main.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        if (!RootShell.isUiAlive(ctx) || gen != loadGeneration) return;
+                        populateList(listSlot, loaded);
+                        if (onFocusRewire != null) onFocusRewire.run();
+                    }
+                });
             }
-        });
+        }).start();
+    }
 
-        container.addView(SettingsTheme.groupHeader(ctx,
-                AexStrings.t("INSTALLED", "TERPASANG") + " (" + filtered.size() + ")"));
+    private List<AppItem> loadInstalled(boolean includeSys) {
+        List<AppItem> out = new ArrayList<AppItem>();
+        try {
+            List<PackageInfo> pkgs = pm.getInstalledPackages(0);
+            for (PackageInfo pi : pkgs) {
+                if (pi.applicationInfo == null) continue;
+                boolean isSys = (pi.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
+                if (!includeSys && isSys) continue;
+                String label = String.valueOf(pi.applicationInfo.loadLabel(pm));
+                String ver = pi.versionName != null ? ("v" + pi.versionName) : "";
+                Drawable icon = null;
+                try { icon = pi.applicationInfo.loadIcon(pm); } catch (Throwable ignored) {}
+                out.add(new AppItem(pi.packageName, label, ver, isSys, icon));
+            }
+            Collections.sort(out, new Comparator<AppItem>() {
+                @Override
+                public int compare(AppItem a, AppItem b) {
+                    return a.label.compareToIgnoreCase(b.label);
+                }
+            });
+        } catch (Throwable ignored) {}
+        return out;
+    }
 
-        if (filtered.isEmpty()) {
-            container.addView(SettingsTheme.actionRow(
+    private void populateList(LinearLayout listSlot, List<AppItem> items) {
+        listSlot.removeAllViews();
+        listSlot.addView(SettingsTheme.groupHeader(ctx,
+                AexStrings.t("INSTALLED", "TERPASANG") + " (" + items.size() + ")"));
+
+        if (items.isEmpty()) {
+            listSlot.addView(SettingsTheme.actionRow(
                     ctx,
                     AexStrings.t("No user apps installed", "Belum ada aplikasi pengguna"),
                     AexStrings.t("Switch App Filter above to view system apps", "Ubah Filter Aplikasi di atas untuk melihat app sistem"),
@@ -91,22 +145,21 @@ public final class AppsSection {
             return;
         }
 
-        for (final PackageInfo pi : filtered) {
-            final String pkg = pi.packageName;
-            final String label = String.valueOf(pi.applicationInfo.loadLabel(pm));
-            final boolean isSys = (pi.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-            String ver = pi.versionName != null ? ("v" + pi.versionName) : "";
+        for (int i = 0; i < items.size(); i++) {
+            final AppItem item = items.get(i);
+            if (i > 0) listSlot.addView(SettingsTheme.divider(ctx));
 
-            container.addView(SettingsTheme.actionRow(
+            listSlot.addView(SettingsTheme.actionRow(
                     ctx,
-                    label,
-                    pkg + (ver.isEmpty() ? "" : "  •  " + ver),
-                    isSys ? AexStrings.t("SYSTEM", "SISTEM") : AexStrings.t("APP", "APP"),
-                    isSys ? SettingsTheme.TEXT_SECONDARY : SettingsTheme.ACCENT_BLUE,
+                    item.icon,
+                    item.label,
+                    item.pkg + (item.version.isEmpty() ? "" : "  •  " + item.version),
+                    item.isSystem ? AexStrings.t("SYSTEM", "SISTEM") : AexStrings.t("APP", "APP"),
+                    item.isSystem ? SettingsTheme.TEXT_SECONDARY : SettingsTheme.ACCENT_BLUE,
                     new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            showAppActions(label, pkg, isSys);
+                            showAppActions(item);
                         }
                     }));
         }
@@ -116,16 +169,16 @@ public final class AppsSection {
         return "com.aex.tv.settings".equals(pkg) || "com.aex.tv.launcher".equals(pkg);
     }
 
-    private void showAppActions(final String label, final String pkg, boolean isSys) {
-        if (!RootShell.isValidPackageName(pkg)) return;
+    private void showAppActions(final AppItem item) {
+        if (!RootShell.isValidPackageName(item.pkg)) return;
 
-        final List<String> items = new ArrayList<String>();
+        final List<String> labels = new ArrayList<String>();
         final List<Runnable> actions = new ArrayList<Runnable>();
-        final boolean protectedCore = isProtectedAexCore(pkg);
+        final boolean protectedCore = isProtectedAexCore(item.pkg);
 
-        final Intent launch = pm.getLaunchIntentForPackage(pkg);
-        if (launch != null && !"com.aex.tv.settings".equals(pkg)) {
-            items.add(AexStrings.t("Open App", "Buka Aplikasi"));
+        final Intent launch = pm.getLaunchIntentForPackage(item.pkg);
+        if (launch != null && !"com.aex.tv.settings".equals(item.pkg)) {
+            labels.add(AexStrings.t("Open App", "Buka Aplikasi"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
@@ -138,54 +191,65 @@ public final class AppsSection {
         }
 
         if (!protectedCore) {
-            items.add(AexStrings.t("Force Stop", "Paksa Berhenti"));
+            labels.add(AexStrings.t("Force Stop", "Paksa Berhenti"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
-                    RootShell.execAsync("am force-stop " + pkg, new RootShell.Callback() {
+                    RootShell.execAsync("am force-stop " + item.pkg, new RootShell.Callback() {
                         @Override
                         public void onResult(int code, String out) {
                             if (!RootShell.isUiAlive(ctx)) return;
-                            Toast.makeText(ctx, label + " " + AexStrings.t("stopped", "dihentikan"), Toast.LENGTH_SHORT).show();
+                            Toast.makeText(ctx,
+                                    code == 0 ? (item.label + " " + AexStrings.t("stopped", "dihentikan"))
+                                            : AexStrings.t("Failed to stop app", "Gagal menghentikan aplikasi"),
+                                    Toast.LENGTH_SHORT).show();
                         }
                     });
                 }
             });
         }
 
-        items.add(AexStrings.t("Clear Cache", "Hapus Cache"));
+        labels.add(AexStrings.t("Clear Cache", "Hapus Cache"));
         actions.add(new Runnable() {
             @Override
             public void run() {
-                RootShell.execAsync("rm -rf /data/data/" + pkg + "/cache/* /data/data/" + pkg + "/code_cache/*",
+                RootShell.execAsync("rm -rf /data/data/" + item.pkg + "/cache/* /data/data/" + item.pkg + "/code_cache/*",
                         new RootShell.Callback() {
                             @Override
                             public void onResult(int code, String out) {
                                 if (!RootShell.isUiAlive(ctx)) return;
-                                Toast.makeText(ctx, AexStrings.t("Cache cleared", "Cache dibersihkan"), Toast.LENGTH_SHORT).show();
+                                Toast.makeText(ctx,
+                                        code == 0 ? AexStrings.t("Cache cleared", "Cache dibersihkan")
+                                                : AexStrings.t("Failed to clear cache", "Gagal membersihkan cache"),
+                                        Toast.LENGTH_SHORT).show();
                             }
                         });
             }
         });
 
         if (!protectedCore) {
-            items.add(AexStrings.t("Clear Data", "Hapus Data"));
+            labels.add(AexStrings.t("Clear Data", "Hapus Data"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
-                    confirmAction(
+                    AexDialog.showConfirm(
+                            ctx,
                             AexStrings.t("Clear App Data?", "Hapus Data Aplikasi?"),
-                            AexStrings.t("All saved accounts and settings for " + label + " will be erased.",
-                                    "Semua data dan pengaturan tersimpan milik " + label + " akan dihapus."),
+                            AexStrings.t("All saved accounts and settings for " + item.label + " will be erased.",
+                                    "Semua data dan pengaturan tersimpan milik " + item.label + " akan dihapus."),
                             AexStrings.t("Clear Data", "Hapus Data"),
+                            true,
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    RootShell.execAsync("pm clear " + pkg, new RootShell.Callback() {
+                                    RootShell.execAsync("pm clear " + item.pkg, new RootShell.Callback() {
                                         @Override
                                         public void onResult(int code, String out) {
                                             if (!RootShell.isUiAlive(ctx)) return;
-                                            Toast.makeText(ctx, AexStrings.t("Data cleared", "Data dibersihkan"), Toast.LENGTH_SHORT).show();
+                                            Toast.makeText(ctx,
+                                                    code == 0 ? AexStrings.t("Data cleared", "Data dibersihkan")
+                                                            : AexStrings.t("Failed to clear data", "Gagal menghapus data"),
+                                                    Toast.LENGTH_SHORT).show();
                                         }
                                     });
                                 }
@@ -194,24 +258,29 @@ public final class AppsSection {
             });
         }
 
-        if (!isSys) {
-            items.add(AexStrings.t("Uninstall", "Hapus Aplikasi"));
+        if (!item.isSystem) {
+            labels.add(AexStrings.t("Uninstall", "Hapus Aplikasi"));
             actions.add(new Runnable() {
                 @Override
                 public void run() {
-                    confirmAction(
+                    AexDialog.showConfirm(
+                            ctx,
                             AexStrings.t("Uninstall App?", "Hapus Aplikasi?"),
-                            AexStrings.t("Remove " + label + " from this STB?",
-                                    "Hapus " + label + " dari STB ini?"),
+                            AexStrings.t("Remove " + item.label + " from this STB?",
+                                    "Hapus " + item.label + " dari STB ini?"),
                             AexStrings.t("Uninstall", "Hapus"),
+                            true,
                             new Runnable() {
                                 @Override
                                 public void run() {
-                                    RootShell.execAsync("pm uninstall " + pkg, new RootShell.Callback() {
+                                    RootShell.execAsync("pm uninstall " + item.pkg, new RootShell.Callback() {
                                         @Override
                                         public void onResult(int code, String out) {
                                             if (!RootShell.isUiAlive(ctx)) return;
-                                            Toast.makeText(ctx, label + " " + AexStrings.t("uninstalled", "dihapus"), Toast.LENGTH_SHORT).show();
+                                            Toast.makeText(ctx,
+                                                    code == 0 ? (item.label + " " + AexStrings.t("uninstalled", "dihapus"))
+                                                            : AexStrings.t("Uninstall failed", "Gagal menghapus aplikasi"),
+                                                    Toast.LENGTH_SHORT).show();
                                             onRefresh.run();
                                         }
                                     });
@@ -221,28 +290,12 @@ public final class AppsSection {
             });
         }
 
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(label)
-                .setItems(items.toArray(new String[0]), new DialogInterface.OnClickListener() {
+        AexDialog.showPicker(ctx, item.label, item.pkg,
+                labels.toArray(new String[0]), -1, new AexDialog.OnPickListener() {
                     @Override
-                    public void onClick(DialogInterface dialog, int which) {
+                    public void onPick(int which) {
                         actions.get(which).run();
                     }
-                })
-                .show();
-    }
-
-    private void confirmAction(String title, String message, String confirmLabel, final Runnable onConfirm) {
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(title)
-                .setMessage(message)
-                .setPositiveButton(confirmLabel, new DialogInterface.OnClickListener() {
-                    @Override
-                    public void onClick(DialogInterface dialog, int which) {
-                        onConfirm.run();
-                    }
-                })
-                .setNegativeButton(AexStrings.t("Cancel", "Batal"), null)
-                .show();
+                });
     }
 }

@@ -40,6 +40,8 @@ public final class TvCardView extends LinearLayout {
 
     private final FrameLayout cardSurface;
     private final View focusOverlay;
+    private final Drawable idleRim;
+    private final Drawable focusedRim;
     private final TextView titleView;
     private final float cornerRadiusPx;
     private boolean isCardFocused = false;
@@ -106,9 +108,11 @@ public final class TvCardView extends LinearLayout {
             cardSurface.addView(pinDot, pLp);
         }
 
-        // Rim overlay (hairline glass rim when idle, luminous crisp highlight when focused)
+        // Rim overlay (cached idle/focused drawables to minimize allocations on D-pad nav)
+        idleRim = new RimDrawable(ctx, cornerRadiusPx, false);
+        focusedRim = new RimDrawable(ctx, cornerRadiusPx, true);
         focusOverlay = new View(ctx);
-        focusOverlay.setBackground(new RimDrawable(ctx, cornerRadiusPx, false));
+        focusOverlay.setBackground(idleRim);
         cardSurface.addView(focusOverlay, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -145,7 +149,7 @@ public final class TvCardView extends LinearLayout {
         if (isCardFocused == focused) return;
         isCardFocused = focused;
 
-        focusOverlay.setBackground(new RimDrawable(ctx, cornerRadiusPx, focused));
+        focusOverlay.setBackground(focused ? focusedRim : idleRim);
         DecelerateInterpolator interp = new DecelerateInterpolator();
 
         cardSurface.animate()
