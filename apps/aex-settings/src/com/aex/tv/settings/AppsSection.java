@@ -95,6 +95,7 @@ public final class AppsSection {
                     @Override
                     public void run() {
                         if (!RootShell.isUiAlive(ctx) || gen != loadGeneration) return;
+                        if (!listSlot.isAttachedToWindow()) return;
                         populateList(listSlot, loaded);
                         if (onFocusRewire != null) onFocusRewire.run();
                     }

@@ -1,10 +1,12 @@
 package com.aex.tv.settings;
 
 import android.app.Activity;
+import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -17,10 +19,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * AEX Settings v2.0 — tvOS Floating Minimalist 2-Pane TV Shell.
- * Implements strict Locked Active Tab D-pad routing:
- * - Left from any right-pane row ALWAYS returns to the active sidebar tab.
- * - Up/Down edges are clamped cleanly to prevent erratic focus jumps.
+ * AEX Settings v2.1 — Surgical Deterministic D-Pad Focus Engine.
+ *
+ * Eliminates all Android TV focus-jump bugs:
+ * 1. Focus Parking View + `isRendering` guard prevents `removeAllViews()` from ever
+ *    yanking focus back to `navItems[0]` (Network) during refreshes.
+ * 2. Deterministic `dispatchKeyEvent` handles ALL D-pad UP/DOWN/LEFT/RIGHT routing
+ *    explicitly between sidebar and right content pane — bypassing erratic FocusFinder.
+ * 3. `ScrollView` is non-focusable (`FOCUS_AFTER_DESCENDANTS`) with smooth centered
+ *    scrolling so top headers & meters stay cleanly visible.
  */
 public class SettingsActivity extends Activity {
     private static final int NAV_COUNT = 5;
@@ -28,6 +35,8 @@ public class SettingsActivity extends Activity {
     private static final int CONTENT_ID_BASE = 0x7A1000;
 
     private int activeIndex = 0;
+    private boolean isRendering = false;
+    private View focusParkingView;
     private TextView sidebarSubtitle;
     private LinearLayout sidebarList;
     private LinearLayout contentPane;
@@ -35,6 +44,7 @@ public class SettingsActivity extends Activity {
     private final LinearLayout[] navItems = new LinearLayout[NAV_COUNT];
     private final ImageView[] navIcons = new ImageView[NAV_COUNT];
     private final TextView[] navLabels = new TextView[NAV_COUNT];
+    private List<View> currentContentRows = new ArrayList<View>();
 
     private NetworkSection networkSection;
     private DisplaySection displaySection;
@@ -60,12 +70,18 @@ public class SettingsActivity extends Activity {
                 renderActiveSection(false, true);
             }
         };
+        Runnable onAsyncRowsUpdated = new Runnable() {
+            @Override
+            public void run() {
+                if (!isFinishing() && !isDestroyed()) {
+                    wireContentFocusLocks();
+                }
+            }
+        };
 
-        networkSection = new NetworkSection(this, refreshCurrent);
+        networkSection = new NetworkSection(this, refreshCurrent, onAsyncRowsUpdated);
         displaySection = new DisplaySection(this, refreshCurrent);
-        appsSection = new AppsSection(this, refreshCurrent, new Runnable() {
-            @Override public void run() { wireContentFocusLocks(); }
-        });
+        appsSection = new AppsSection(this, refreshCurrent, onAsyncRowsUpdated);
         systemSection = new SystemSection(this, refreshCurrent, onLangChanged);
         aboutSection = new AboutSection(this, refreshCurrent);
 
@@ -87,16 +103,140 @@ public class SettingsActivity extends Activity {
     }
 
     @Override
-    public void onBackPressed() {
-        View cur = getCurrentFocus();
-        boolean inSidebar = false;
-        for (View v : navItems) {
-            if (v == cur) {
-                inSidebar = true;
-                break;
-            }
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        int code = event.getKeyCode();
+        boolean isDpad = (code == KeyEvent.KEYCODE_DPAD_UP
+                || code == KeyEvent.KEYCODE_DPAD_DOWN
+                || code == KeyEvent.KEYCODE_DPAD_LEFT
+                || code == KeyEvent.KEYCODE_DPAD_RIGHT);
+
+        if (!isDpad) {
+            return super.dispatchKeyEvent(event);
         }
-        if (!inSidebar && navItems[activeIndex] != null) {
+
+        // Consume ACTION_UP too so Android's ScrollView/FocusFinder never double-moves
+        if (event.getAction() != KeyEvent.ACTION_DOWN) {
+            return true;
+        }
+
+        View cur = getCurrentFocus();
+        int navIdx = findSidebarIndex(cur);
+        if (navIdx >= 0) {
+            return handleSidebarKey(navIdx, code);
+        }
+
+        int rowIdx = findContentRowIndex(cur);
+        if (rowIdx >= 0) {
+            return handleContentKey(rowIdx, code);
+        }
+
+        // Fallback if focus somehow drifted (e.g. after external window close)
+        if (navItems[activeIndex] != null) {
+            navItems[activeIndex].requestFocus();
+        }
+        return true;
+    }
+
+    private boolean handleSidebarKey(int navIdx, int code) {
+        if (code == KeyEvent.KEYCODE_DPAD_UP) {
+            if (navIdx > 0 && navItems[navIdx - 1] != null) {
+                navItems[navIdx - 1].requestFocus();
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (navIdx < NAV_COUNT - 1 && navItems[navIdx + 1] != null) {
+                navItems[navIdx + 1].requestFocus();
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            if (!currentContentRows.isEmpty()) {
+                focusContentRow(0);
+            }
+            return true;
+        }
+        // DPAD_LEFT in sidebar: stay put
+        return true;
+    }
+
+    private boolean handleContentKey(int rowIdx, int code) {
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT) {
+            if (navItems[activeIndex] != null) {
+                navItems[activeIndex].requestFocus();
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_UP) {
+            if (rowIdx > 0) {
+                focusContentRow(rowIdx - 1);
+            } else {
+                contentScroll.smoothScrollTo(0, 0);
+            }
+            return true;
+        }
+        if (code == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (rowIdx < currentContentRows.size() - 1) {
+                focusContentRow(rowIdx + 1);
+            }
+            return true;
+        }
+        // DPAD_RIGHT in content: stay put
+        return true;
+    }
+
+    private void focusContentRow(int idx) {
+        if (idx < 0 || idx >= currentContentRows.size()) return;
+        View target = currentContentRows.get(idx);
+        if (target == null) return;
+        target.requestFocus();
+        if (idx == 0) {
+            contentScroll.smoothScrollTo(0, 0);
+        } else {
+            ensureRowVisible(target);
+        }
+    }
+
+    private void ensureRowVisible(View row) {
+        if (contentScroll == null || row == null) return;
+        Rect r = new Rect();
+        row.getDrawingRect(r);
+        try {
+            contentScroll.offsetDescendantRectToMyCoords(row, r);
+        } catch (Throwable ignored) {
+            return;
+        }
+        int pad = SettingsTheme.dp(this, 48);
+        int scrollY = contentScroll.getScrollY();
+        int viewH = contentScroll.getHeight();
+        if (viewH <= 0) return;
+
+        if (r.top - pad < scrollY) {
+            contentScroll.smoothScrollTo(0, Math.max(0, r.top - pad));
+        } else if (r.bottom + pad > scrollY + viewH) {
+            contentScroll.smoothScrollTo(0, r.bottom + pad - viewH);
+        }
+    }
+
+    private int findSidebarIndex(View v) {
+        if (v == null) return -1;
+        for (int i = 0; i < NAV_COUNT; i++) {
+            if (navItems[i] == v) return i;
+        }
+        return -1;
+    }
+
+    private int findContentRowIndex(View v) {
+        if (v == null) return -1;
+        for (int i = 0; i < currentContentRows.size(); i++) {
+            if (currentContentRows.get(i) == v) return i;
+        }
+        return -1;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (findSidebarIndex(getCurrentFocus()) < 0 && navItems[activeIndex] != null) {
             navItems[activeIndex].requestFocus();
             return;
         }
@@ -106,6 +246,12 @@ public class SettingsActivity extends Activity {
     private View buildRootLayout() {
         FrameLayout root = new FrameLayout(this);
         root.setBackground(SettingsTheme.backdropDrawable());
+
+        // Hidden 1x1 focus-parking view so removeAllViews() NEVER triggers focus jump to sidebar
+        focusParkingView = new View(this);
+        focusParkingView.setFocusable(true);
+        focusParkingView.setFocusableInTouchMode(false);
+        root.addView(focusParkingView, new FrameLayout.LayoutParams(1, 1));
 
         LinearLayout split = new LinearLayout(this);
         split.setOrientation(LinearLayout.HORIZONTAL);
@@ -177,8 +323,11 @@ public class SettingsActivity extends Activity {
         split.addView(vDiv, new LinearLayout.LayoutParams(
                 Math.max(1, SettingsTheme.dp(this, 1)), ViewGroup.LayoutParams.MATCH_PARENT));
 
-        // Right Content Pane
+        // Right Content Pane — ScrollView MUST NOT steal focus!
         contentScroll = new ScrollView(this);
+        contentScroll.setFocusable(false);
+        contentScroll.setFocusableInTouchMode(false);
+        contentScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         contentScroll.setVerticalScrollBarEnabled(false);
         contentScroll.setClipChildren(false);
         contentScroll.setClipToPadding(false);
@@ -244,14 +393,10 @@ public class SettingsActivity extends Activity {
             navIcons[i] = iv;
             navLabels[i] = tv;
 
-            // Clamp vertical navigation inside sidebar cleanly
-            item.setNextFocusLeftId(NAV_ID_BASE + i);
-            item.setNextFocusUpId(NAV_ID_BASE + Math.max(0, i - 1));
-            item.setNextFocusDownId(NAV_ID_BASE + Math.min(NAV_COUNT - 1, i + 1));
-
             item.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 @Override
                 public void onFocusChange(View v, boolean hasFocus) {
+                    if (isRendering) return;
                     if (hasFocus && activeIndex != idx) {
                         activeIndex = idx;
                         renderActiveSection(false, false);
@@ -263,8 +408,12 @@ public class SettingsActivity extends Activity {
             item.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    activeIndex = idx;
-                    renderActiveSection(true, false);
+                    if (activeIndex != idx) {
+                        activeIndex = idx;
+                        renderActiveSection(true, false);
+                    } else if (!currentContentRows.isEmpty()) {
+                        focusContentRow(0);
+                    }
                     updateNavStyles();
                 }
             });
@@ -301,71 +450,78 @@ public class SettingsActivity extends Activity {
     }
 
     private void renderActiveSection(boolean focusFirstChild, boolean preserveContentFocus) {
-        if (isFinishing() || isDestroyed() || contentPane == null) return;
+        if (isFinishing() || isDestroyed() || contentPane == null || isRendering) return;
 
-        int focusedFocusableRank = -1;
-        if (preserveContentFocus) {
+        isRendering = true;
+        try {
             View curFocus = getCurrentFocus();
-            if (curFocus != null) {
-                List<View> oldFocusables = collectFocusableRows(contentPane);
-                for (int i = 0; i < oldFocusables.size(); i++) {
-                    if (oldFocusables.get(i) == curFocus) {
-                        focusedFocusableRank = i;
-                        break;
-                    }
-                }
+            int focusedSidebarIdx = findSidebarIndex(curFocus);
+            int focusedContentRank = preserveContentFocus ? findContentRowIndex(curFocus) : -1;
+            int savedScrollY = preserveContentFocus ? contentScroll.getScrollY() : 0;
+
+            // CRITICAL: Park focus away from contentPane and block sidebar focus BEFORE removeAllViews()
+            // so Android never teleports focus to navItems[0] (Network) when views detach!
+            sidebarList.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            if (focusedContentRank >= 0 && focusParkingView != null) {
+                focusParkingView.requestFocus();
             }
-        }
 
-        contentPane.removeAllViews();
-        if (!preserveContentFocus) {
-            contentScroll.scrollTo(0, 0);
-        }
+            contentPane.removeAllViews();
 
-        if (activeIndex == 0) {
-            networkSection.render(contentPane);
-        } else if (activeIndex == 1) {
-            displaySection.render(contentPane);
-        } else if (activeIndex == 2) {
-            appsSection.render(contentPane);
-        } else if (activeIndex == 3) {
-            systemSection.render(contentPane);
-        } else {
-            aboutSection.render(contentPane);
-        }
+            if (activeIndex == 0) {
+                networkSection.render(contentPane);
+            } else if (activeIndex == 1) {
+                displaySection.render(contentPane);
+            } else if (activeIndex == 2) {
+                appsSection.render(contentPane);
+            } else if (activeIndex == 3) {
+                systemSection.render(contentPane);
+            } else {
+                aboutSection.render(contentPane);
+            }
 
-        List<View> newFocusables = wireContentFocusLocks();
+            wireContentFocusLocks();
+            sidebarList.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
 
-        if (focusFirstChild && !newFocusables.isEmpty()) {
-            newFocusables.get(0).requestFocus();
-        } else if (focusedFocusableRank >= 0 && !newFocusables.isEmpty()) {
-            int targetIdx = Math.min(focusedFocusableRank, newFocusables.size() - 1);
-            newFocusables.get(targetIdx).requestFocus();
+            if (focusFirstChild && !currentContentRows.isEmpty()) {
+                contentScroll.scrollTo(0, 0);
+                currentContentRows.get(0).requestFocus();
+            } else if (focusedContentRank >= 0 && !currentContentRows.isEmpty()) {
+                int targetIdx = Math.min(focusedContentRank, currentContentRows.size() - 1);
+                contentScroll.scrollTo(0, savedScrollY);
+                currentContentRows.get(targetIdx).requestFocus();
+            } else if (focusedSidebarIdx >= 0 && navItems[activeIndex] != null) {
+                contentScroll.scrollTo(0, 0);
+                navItems[activeIndex].requestFocus();
+            } else {
+                contentScroll.scrollTo(0, 0);
+            }
+        } finally {
+            isRendering = false;
+            updateNavStyles();
         }
     }
 
-    /** Explicitly lock D-pad Left -> active sidebar tab and Up/Down chain inside contentPane. */
-    private List<View> wireContentFocusLocks() {
-        List<View> rows = collectFocusableRows(contentPane);
+    private void wireContentFocusLocks() {
+        currentContentRows = collectFocusableRows(contentPane);
         int activeNavId = NAV_ID_BASE + activeIndex;
 
-        for (int i = 0; i < rows.size(); i++) {
-            View v = rows.get(i);
+        for (int i = 0; i < currentContentRows.size(); i++) {
+            View v = currentContentRows.get(i);
             int id = CONTENT_ID_BASE + i;
             v.setId(id);
             v.setNextFocusLeftId(activeNavId);
             v.setNextFocusRightId(id);
             v.setNextFocusUpId(i == 0 ? id : (CONTENT_ID_BASE + i - 1));
-            v.setNextFocusDownId(i == rows.size() - 1 ? id : (CONTENT_ID_BASE + i + 1));
+            v.setNextFocusDownId(i == currentContentRows.size() - 1 ? id : (CONTENT_ID_BASE + i + 1));
         }
 
-        int firstRightId = rows.isEmpty() ? activeNavId : CONTENT_ID_BASE;
+        int firstRightId = currentContentRows.isEmpty() ? activeNavId : CONTENT_ID_BASE;
         for (int i = 0; i < NAV_COUNT; i++) {
             if (navItems[i] != null) {
                 navItems[i].setNextFocusRightId(i == activeIndex ? firstRightId : (NAV_ID_BASE + i));
             }
         }
-        return rows;
     }
 
     private static List<View> collectFocusableRows(ViewGroup parent) {

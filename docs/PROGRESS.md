@@ -21,6 +21,7 @@
 ## Changelog
 | Date | Summary |
 |---|---|
+| 2026-12-29 | Surgical focus hardening (**AEX Settings v2.1**): fixed `removeAllViews()` focus-teleport bug with Focus Parking View + `isRendering` guard, replaced FocusFinder with deterministic `dispatchKeyEvent` D-pad routing, in-place async Wi-Fi slot, clamped `AexDialog` focus chains — live stress-tested on Apps/Language/Clean Memory with zero focus jumps. |
 | 2026-12-29 | Shipped & live-verified **AEX Settings v2.0** (`57 KB`) + safe RAM optimization (`553–573 MB` available): tvOS floating UI, custom Midnight modals (`AexDialog`), Locked Active Tab D-pad, live interactive overscan (`OverscanOverlay`), Amlogic HDMI scaler fix, async Apps w/ icons, instant Timezone (`service call alarm 3`), ZTE `SettingsService` & `SubTitleService` disabled at boot, zRAM `swappiness=80`, 3-segment RAM meter + Free Memory button. |
 | 2026-12-29 | Deployed & live-verified hardened AEX TV OS 1.0 on B860H v1.1: confirmed `aexsu` exit-code propagation (`RC=0`/`RC=1`, `252 KB` RSS), `/system` `ro` mount, `13.5s` boot, and switched Android 6 Wi-Fi scan fallback from missing `wpa_cli` to `dumpsys wifi` (live screenshot verified nearby SSIDs). |
 | 2026-12-29 | Completed AEX TV OS 1.0 hardening pass: fixed `aexsud` `SIGCHLD` exit-code bug, added PID reload, strict `packages.list` check, shell-injection validators, `wpa_cli` Wi-Fi scan fallback, 10s HDMI auto-revert + boot persistence, destructive confirmations, focus preservation, and atomic OTA `mv` + `/system` `ro` remount. |

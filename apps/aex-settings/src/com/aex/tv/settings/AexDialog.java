@@ -54,10 +54,14 @@ public final class AexDialog {
         LinearLayout card = buildCard(ctx, title, subtitle);
 
         ScrollView scroll = new ScrollView(ctx);
+        scroll.setFocusable(false);
+        scroll.setFocusableInTouchMode(false);
+        scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
         scroll.setVerticalScrollBarEnabled(false);
         LinearLayout list = new LinearLayout(ctx);
         list.setOrientation(LinearLayout.VERTICAL);
 
+        final int baseId = 0x7B1000;
         View firstFocus = null;
         for (int i = 0; i < items.length; i++) {
             final int idx = i;
@@ -75,6 +79,12 @@ public final class AexDialog {
                             if (listener != null) listener.onPick(idx);
                         }
                     });
+            int id = baseId + i;
+            row.setId(id);
+            row.setNextFocusLeftId(id);
+            row.setNextFocusRightId(id);
+            row.setNextFocusUpId(i == 0 ? id : (baseId + i - 1));
+            row.setNextFocusDownId(i == items.length - 1 ? id : (baseId + i + 1));
             list.addView(row);
             if (checked || firstFocus == null) firstFocus = row;
         }
@@ -131,6 +141,16 @@ public final class AexDialog {
                         if (onConfirm != null) onConfirm.run();
                     }
                 });
+        cancelBtn.setId(0x7B2001);
+        okBtn.setId(0x7B2002);
+        cancelBtn.setNextFocusLeftId(0x7B2001);
+        cancelBtn.setNextFocusRightId(0x7B2002);
+        cancelBtn.setNextFocusUpId(0x7B2001);
+        cancelBtn.setNextFocusDownId(0x7B2001);
+        okBtn.setNextFocusLeftId(0x7B2001);
+        okBtn.setNextFocusRightId(0x7B2002);
+        okBtn.setNextFocusUpId(0x7B2002);
+        okBtn.setNextFocusDownId(0x7B2002);
         btnBar.addView(okBtn);
         card.addView(btnBar, barLp);
 
@@ -224,6 +244,24 @@ public final class AexDialog {
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { submitAction.run(); }
                 });
+        input.setId(0x7B3000);
+        toggleBtn.setId(0x7B3001);
+        cancelBtn.setId(0x7B3002);
+        connectBtn.setId(0x7B3003);
+        input.setNextFocusDownId(0x7B3003);
+        input.setNextFocusUpId(0x7B3000);
+        toggleBtn.setNextFocusUpId(0x7B3000);
+        toggleBtn.setNextFocusDownId(0x7B3001);
+        toggleBtn.setNextFocusLeftId(0x7B3001);
+        toggleBtn.setNextFocusRightId(0x7B3002);
+        cancelBtn.setNextFocusUpId(0x7B3000);
+        cancelBtn.setNextFocusDownId(0x7B3002);
+        cancelBtn.setNextFocusLeftId(0x7B3001);
+        cancelBtn.setNextFocusRightId(0x7B3003);
+        connectBtn.setNextFocusUpId(0x7B3000);
+        connectBtn.setNextFocusDownId(0x7B3003);
+        connectBtn.setNextFocusLeftId(0x7B3002);
+        connectBtn.setNextFocusRightId(0x7B3003);
         btnBar.addView(connectBtn);
         card.addView(btnBar);
 
@@ -297,6 +335,16 @@ public final class AexDialog {
                 if (onKeep != null) onKeep.run();
             }
         });
+        revertBtn.setId(0x7B4001);
+        keepBtn.setId(0x7B4002);
+        revertBtn.setNextFocusLeftId(0x7B4001);
+        revertBtn.setNextFocusRightId(0x7B4002);
+        revertBtn.setNextFocusUpId(0x7B4001);
+        revertBtn.setNextFocusDownId(0x7B4001);
+        keepBtn.setNextFocusLeftId(0x7B4001);
+        keepBtn.setNextFocusRightId(0x7B4002);
+        keepBtn.setNextFocusUpId(0x7B4002);
+        keepBtn.setNextFocusDownId(0x7B4002);
         btnBar.addView(keepBtn);
         card.addView(btnBar);
 

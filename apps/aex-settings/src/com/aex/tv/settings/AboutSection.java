@@ -100,7 +100,7 @@ public final class AboutSection {
         container.addView(SettingsTheme.groupHeader(ctx,
                 AexStrings.t("SYSTEM DETAILS", "DETAIL SISTEM")));
 
-        addInfoRow(container, AexStrings.t("OS Build", "Versi OS"), "AEX TV OS 1.0  (Settings v2.0)");
+        addInfoRow(container, AexStrings.t("OS Build", "Versi OS"), "AEX TV OS 1.0  (Settings v2.1)");
         container.addView(SettingsTheme.divider(ctx));
         String model = (Build.MODEL == null || Build.MODEL.trim().isEmpty() || "unknown".equalsIgnoreCase(Build.MODEL.trim()))
                 ? "AEX TV" : Build.MODEL.trim();
