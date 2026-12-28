@@ -1,0 +1,360 @@
+/*
+ * aexsu — Ultra-lightweight native root daemon & su client for AEX TV OS
+ *
+ * Uses kernel SO_PEERCRED for unforgeable UID verification and SCM_RIGHTS
+ * for transparent stdin/stdout/stderr forwarding over /dev/aexsu.sock.
+ *
+ * Policy file (/data/misc/aexsu/policy):
+ *   0 = Disabled (only uid 0 & AEX system apps may invoke for OS management)
+ *   1 = ADB & System Only (default: uid 0, uid 1000, uid 2000, AEX OS apps)
+ *   2 = All Apps
+ */
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/un.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define SOCK_PATH   "/dev/aexsu.sock"
+#define POLICY_DIR  "/data/misc/aexsu"
+#define POLICY_PATH "/data/misc/aexsu/policy"
+#define MAX_CMD_LEN 8192
+
+static int read_policy(void) {
+    FILE *f = fopen(POLICY_PATH, "r");
+    if (!f) return 1; /* Default: ADB & System Only */
+    int val = 1;
+    if (fscanf(f, "%d", &val) != 1) val = 1;
+    fclose(f);
+    if (val < 0 || val > 2) val = 1;
+    return val;
+}
+
+static int is_aex_os_uid(uid_t uid) {
+    /* Look up uid in /data/system/packages.list for com.aex.tv.settings / com.aex.tv.launcher */
+    FILE *f = fopen("/data/system/packages.list", "r");
+    if (!f) return 0;
+    char line[512];
+    int match = 0;
+    while (fgets(line, sizeof(line), f)) {
+        char pkg[256];
+        unsigned int puid = 0;
+        if (sscanf(line, "%255s %u", pkg, &puid) == 2 && (uid_t)puid == uid) {
+            if (strcmp(pkg, "com.aex.tv.settings") == 0 ||
+                strcmp(pkg, "com.aex.tv.launcher") == 0) {
+                match = 1;
+                break;
+            }
+        }
+    }
+    fclose(f);
+    return match;
+}
+
+static int is_allowed(uid_t uid) {
+    if (uid == 0 || uid == 1000) return 1;
+    if (is_aex_os_uid(uid)) return 1;
+
+    int policy = read_policy();
+    if (policy == 2) return 1;
+    if (policy == 1 && uid == 2000) return 1; /* ADB shell */
+    return 0;
+}
+
+static ssize_t read_full(int fd, void *buf, size_t len) {
+    size_t got = 0;
+    while (got < len) {
+        ssize_t n = read(fd, (char *)buf + got, len - got);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) break;
+        got += (size_t)n;
+    }
+    return (ssize_t)got;
+}
+
+static ssize_t write_full(int fd, const void *buf, size_t len) {
+    size_t sent = 0;
+    while (sent < len) {
+        ssize_t n = write(fd, (const char *)buf + sent, len - sent);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        sent += (size_t)n;
+    }
+    return (ssize_t)sent;
+}
+
+static void handle_client(int cfd) {
+    struct ucred cred;
+    socklen_t clen = sizeof(cred);
+    if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) < 0) {
+        _exit(126);
+    }
+
+    /* Receive 3 stdio FDs via SCM_RIGHTS + 4-byte command length */
+    uint32_t cmd_len = 0;
+    struct iovec iov = { .iov_base = &cmd_len, .iov_len = sizeof(cmd_len) };
+    union {
+        char buf[CMSG_SPACE(sizeof(int) * 3)];
+        struct cmsghdr align;
+    } cmsg_buf;
+    memset(&cmsg_buf, 0, sizeof(cmsg_buf));
+
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = cmsg_buf.buf;
+    msg.msg_controllen = sizeof(cmsg_buf.buf);
+
+    ssize_t r = recvmsg(cfd, &msg, 0);
+    if (r != (ssize_t)sizeof(cmd_len) || cmd_len > MAX_CMD_LEN) {
+        _exit(126);
+    }
+
+    int fds[3] = { -1, -1, -1 };
+    for (struct cmsghdr *cm = CMSG_FIRSTHDR(&msg); cm; cm = CMSG_NXTHDR(&msg, cm)) {
+        if (cm->cmsg_level == SOL_SOCKET && cm->cmsg_type == SCM_RIGHTS) {
+            memcpy(fds, CMSG_DATA(cm), sizeof(fds));
+            break;
+        }
+    }
+    if (fds[0] < 0 || fds[1] < 0 || fds[2] < 0) {
+        _exit(126);
+    }
+
+    char *cmd = NULL;
+    if (cmd_len > 0) {
+        cmd = (char *)malloc(cmd_len + 1);
+        if (!cmd) _exit(126);
+        if (read_full(cfd, cmd, cmd_len) != (ssize_t)cmd_len) {
+            free(cmd);
+            _exit(126);
+        }
+        cmd[cmd_len] = '\0';
+    }
+
+    if (!is_allowed(cred.uid)) {
+        const char *denied = "aexsu: permission denied\n";
+        (void)write(fds[2], denied, strlen(denied));
+        int32_t code = 126;
+        (void)write_full(cfd, &code, sizeof(code));
+        free(cmd);
+        _exit(126);
+    }
+
+    pid_t child = fork();
+    if (child == 0) {
+        dup2(fds[0], STDIN_FILENO);
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[2], STDERR_FILENO);
+        for (int i = 0; i < 3; i++) {
+            if (fds[i] > 2) close(fds[i]);
+        }
+        close(cfd);
+
+        setenv("PATH", "/sbin:/vendor/bin:/system/sbin:/system/bin:/system/xbin", 1);
+        setenv("HOME", "/", 1);
+        setenv("USER", "root", 1);
+        setenv("LOGNAME", "root", 1);
+        if (setgid(0) != 0 || setuid(0) != 0) _exit(126);
+
+        if (cmd && cmd_len > 0) {
+            char *argv_sh[] = { "/system/bin/sh", "-c", cmd, NULL };
+            execv("/system/bin/sh", argv_sh);
+        } else {
+            char *argv_sh[] = { "/system/bin/sh", NULL };
+            execv("/system/bin/sh", argv_sh);
+        }
+        _exit(127);
+    }
+
+    for (int i = 0; i < 3; i++) close(fds[i]);
+    free(cmd);
+
+    int status = 0;
+    int32_t exit_code = 1;
+    if (child > 0) {
+        while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+        if (WIFEXITED(status)) {
+            exit_code = WEXITSTATUS(status);
+        } else if (WIFSIGNALED(status)) {
+            exit_code = 128 + WTERMSIG(status);
+        }
+    }
+    (void)write_full(cfd, &exit_code, sizeof(exit_code));
+    close(cfd);
+    _exit(0);
+}
+
+static int run_daemon(void) {
+    if (geteuid() != 0) {
+        fprintf(stderr, "aexsud: must run as root\n");
+        return 1;
+    }
+
+    /* Ensure policy directory exists */
+    mkdir(POLICY_DIR, 0755);
+    chmod(POLICY_DIR, 0755);
+
+    /* Daemonize cleanly */
+    pid_t pid = fork();
+    if (pid < 0) return 1;
+    if (pid > 0) return 0;
+    setsid();
+
+    signal(SIGCHLD, SIG_IGN);
+    signal(SIGPIPE, SIG_IGN);
+
+    int devnull = open("/dev/null", O_RDWR);
+    if (devnull >= 0) {
+        dup2(devnull, STDIN_FILENO);
+        dup2(devnull, STDOUT_FILENO);
+        dup2(devnull, STDERR_FILENO);
+        if (devnull > 2) close(devnull);
+    }
+
+    unlink(SOCK_PATH);
+    int sfd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (sfd < 0) return 1;
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+
+    if (bind(sfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        close(sfd);
+        return 1;
+    }
+    chmod(SOCK_PATH, 0666);
+
+    if (listen(sfd, 16) < 0) {
+        close(sfd);
+        return 1;
+    }
+
+    for (;;) {
+        int cfd = accept(sfd, NULL, NULL);
+        if (cfd < 0) {
+            if (errno == EINTR) continue;
+            usleep(50000);
+            continue;
+        }
+        pid_t worker = fork();
+        if (worker == 0) {
+            close(sfd);
+            handle_client(cfd);
+        }
+        close(cfd);
+    }
+    return 0;
+}
+
+static int run_client(int argc, char **argv) {
+    /* Parse standard su args: su [-c cmd] | su 0 [-c] cmd | su root -c cmd */
+    char cmd_buf[MAX_CMD_LEN + 1];
+    cmd_buf[0] = '\0';
+    size_t pos = 0;
+
+    int i = 1;
+    if (i < argc && (strcmp(argv[i], "0") == 0 || strcmp(argv[i], "root") == 0 || strcmp(argv[i], "-") == 0)) {
+        i++;
+    }
+    if (i < argc && strcmp(argv[i], "-c") == 0) {
+        i++;
+    }
+    for (; i < argc; i++) {
+        size_t alen = strlen(argv[i]);
+        if (pos + alen + 2 > MAX_CMD_LEN) break;
+        if (pos > 0) cmd_buf[pos++] = ' ';
+        memcpy(cmd_buf + pos, argv[i], alen);
+        pos += alen;
+    }
+    cmd_buf[pos] = '\0';
+
+    int sfd = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (sfd < 0) {
+        perror("aexsu: socket");
+        return 1;
+    }
+
+    struct sockaddr_un addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+    strncpy(addr.sun_path, SOCK_PATH, sizeof(addr.sun_path) - 1);
+
+    if (connect(sfd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
+        fprintf(stderr, "aexsu: daemon not running\n");
+        close(sfd);
+        return 1;
+    }
+
+    uint32_t cmd_len = (uint32_t)pos;
+    struct iovec iov = { .iov_base = &cmd_len, .iov_len = sizeof(cmd_len) };
+    union {
+        char buf[CMSG_SPACE(sizeof(int) * 3)];
+        struct cmsghdr align;
+    } cmsg_buf;
+    memset(&cmsg_buf, 0, sizeof(cmsg_buf));
+
+    struct msghdr msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.msg_iov = &iov;
+    msg.msg_iovlen = 1;
+    msg.msg_control = cmsg_buf.buf;
+    msg.msg_controllen = sizeof(cmsg_buf.buf);
+
+    struct cmsghdr *cm = CMSG_FIRSTHDR(&msg);
+    cm->cmsg_level = SOL_SOCKET;
+    cm->cmsg_type = SCM_RIGHTS;
+    cm->cmsg_len = CMSG_LEN(sizeof(int) * 3);
+    int fds[3] = { STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO };
+    memcpy(CMSG_DATA(cm), fds, sizeof(fds));
+
+    if (sendmsg(sfd, &msg, 0) < 0) {
+        perror("aexsu: sendmsg");
+        close(sfd);
+        return 1;
+    }
+
+    if (cmd_len > 0 && write_full(sfd, cmd_buf, cmd_len) != (ssize_t)cmd_len) {
+        close(sfd);
+        return 1;
+    }
+
+    int32_t exit_code = 1;
+    if (read_full(sfd, &exit_code, sizeof(exit_code)) != (ssize_t)sizeof(exit_code)) {
+        exit_code = 1;
+    }
+    close(sfd);
+    return (int)exit_code;
+}
+
+int main(int argc, char **argv) {
+    const char *base = strrchr(argv[0], '/');
+    base = base ? base + 1 : argv[0];
+
+    if (strcmp(base, "aexsud") == 0 ||
+        (argc > 1 && strcmp(argv[1], "--daemon") == 0)) {
+        return run_daemon();
+    }
+    if (argc > 1 && (strcmp(argv[1], "-v") == 0 || strcmp(argv[1], "--version") == 0)) {
+        printf("AEX Root 1.0\n");
+        return 0;
+    }
+    return run_client(argc, argv);
+}

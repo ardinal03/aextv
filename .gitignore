@@ -1,0 +1,19 @@
+# Heavy binary dumps, factory backups, and compiled outputs (keep Git fast & clean)
+backup/
+out/
+devices/*/base/*.img
+devices/*/base/busybox
+assets/out/
+assets/cacerts/
+apps/*/build/
+apps/*.jks
+tools/aml-flash-tool/
+*.img
+*.bin
+*.apk
+*.tar
+*.7z
+*.zip
+*.png
+*.jpg
+!docs/*.png
