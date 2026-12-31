@@ -59,7 +59,16 @@
   <div class="ambient-canvas" aria-hidden="true">
     <span class="ambient-orb orb-1"></span>
     <span class="ambient-orb orb-2"></span>
+    <span class="ambient-orb orb-3"></span>
+    <span class="ambient-cursor" id="ambient-cursor"></span>
     <div class="bg-dot-grid"></div>
+    <svg class="bg-geometric" viewBox="0 0 1440 900" preserveAspectRatio="xMidYMid slice" fill="none">
+      <g stroke="rgba(148, 163, 184, 0.1)" stroke-width="1">
+        <circle cx="1060" cy="420" r="210" />
+        <circle class="geo-ring-spin" cx="1060" cy="420" r="325" stroke-dasharray="5 9" stroke="rgba(34, 197, 94, 0.16)" />
+        <circle cx="1060" cy="420" r="450" stroke="rgba(148, 163, 184, 0.06)" />
+      </g>
+    </svg>
   </div>
   <a class="skip-link" href="#main-content">Skip to main content</a>
 
@@ -147,7 +156,7 @@
     <!-- Interactive Stock Carrier ROM vs AEX TV OS Explorer -->
     <section class="section" id="compare">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="section-kicker">LIVE-VERIFIED ON ZTE B860H v1.1</span>
           <h2>Stock Carrier ROM vs AEX TV OS</h2>
           <p>
@@ -195,7 +204,7 @@
     <!-- Interactive Module Inspector -->
     <section class="section section-alt" id="modules">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="section-kicker">OPEN-SOURCE SYSTEM STACK</span>
           <h2>Inspect Each Component</h2>
           <p>Zero AndroidX or Compose overhead on the OS shell itself, keeping RAM free for actual video playback.</p>
@@ -233,7 +242,7 @@
     <!-- Zero-GMS TV Suite -->
     <section class="section" id="suite">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="section-kicker">TESTED ON KERNEL 3.14.29 (ARMV7A)</span>
           <h2>Live-Verified Zero-GMS TV App Suite</h2>
           <p>
@@ -265,7 +274,7 @@
     <!-- Build -->
     <section class="section section-alt" id="build">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="section-kicker">BUILD &amp; DEPLOY</span>
           <h2>Compile Components or Push Live OTA</h2>
           <p>Stock vendor <code>base/*.img</code> partitions stay strictly local and are never committed to Git.</p>
@@ -294,7 +303,7 @@ bash scripts/build-apps.sh</code></pre>
     <!-- AEX Ecosystem -->
     <section class="section" id="ecosystem">
       <div class="container">
-        <div class="section-head">
+        <div class="section-head" data-reveal>
           <span class="section-kicker">AEX ECOSYSTEM</span>
           <h2>More Local-First Tools by ardinal03</h2>
           <p>Small, focused utilities for Ubuntu GNOME and Android that stay off the cloud and out of your way.</p>
@@ -337,16 +346,27 @@ bash scripts/build-apps.sh</code></pre>
   </main>
 
   <footer class="site-footer">
-    <div class="container footer-inner">
-      <div class="footer-brand">
-        <img src="assets/favicon.svg" alt="" width="24" height="24" />
-        <span><strong>AEX TV OS</strong> · GPL-3.0 · Copyright (c) 2026 <a class="inline-link" href="https://github.com/ardinal03" target="_blank" rel="noopener">ardinal03</a> (AEX Ecosystem)</span>
+    <div class="container">
+      <div class="footer-cta" data-reveal>
+        <span class="section-kicker">GET AEX TV OS v1.0.0</span>
+        <h2>Give that old 1 GB STB a second life.</h2>
+        <p>Download the open-source Launcher, Settings, and static C root daemon, or build a custom B860H image locally.</p>
+        <div class="footer-cta-actions">
+          <a class="btn btn-primary" href="https://github.com/ardinal03/aextv/releases/latest" target="_blank" rel="noopener">Download Components</a>
+          <a class="btn btn-ghost" href="https://github.com/ardinal03/aextv" target="_blank" rel="noopener">View on GitHub</a>
+        </div>
       </div>
-      <div class="footer-links">
-        <a href="https://github.com/ardinal03/aextv" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/ardinal03/aextv/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/ardinal03/aextv/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
-        <a href="https://github.com/ardinal03/aextv/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+      <div class="footer-inner">
+        <div class="footer-brand">
+          <img src="assets/favicon.svg" alt="" width="24" height="24" />
+          <span><strong>AEX TV OS</strong> · GPL-3.0 · Copyright (c) 2026 <a class="inline-link" href="https://github.com/ardinal03" target="_blank" rel="noopener">ardinal03</a> (AEX Ecosystem)</span>
+        </div>
+        <div class="footer-links">
+          <a href="https://github.com/ardinal03/aextv" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/ardinal03/aextv/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/ardinal03/aextv/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+          <a href="https://github.com/ardinal03/aextv/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+        </div>
       </div>
     </div>
   </footer>
