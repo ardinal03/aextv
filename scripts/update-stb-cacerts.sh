@@ -4,9 +4,10 @@ set -euo pipefail
 STB_IP="${1:-192.168.1.10}"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OUT_DIR="$ROOT_DIR/assets/cacerts"
-TAR_FILE="/tmp/cacerts_2026.tar"
+TAR_FILE="$(mktemp /tmp/cacerts_2026.XXXXXX.tar)"
+trap 'rm -f "$TAR_FILE"' EXIT
 
-rm -rf "$OUT_DIR" "$TAR_FILE"
+rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 
 echo "[1/4] Converting 2026 Mozilla Root CAs to Android cacerts format..."
@@ -34,14 +35,18 @@ tar -cf "$TAR_FILE" -C "$OUT_DIR" .
 
 echo "[3/4] Pushing & installing 2026 Root CAs into STB /system/etc/security/cacerts/ ..."
 adb connect "${STB_IP}:5555"
-adb -s "${STB_IP}:5555" push "$TAR_FILE" /sdcard/cacerts_2026.tar
+adb -s "${STB_IP}:5555" push "$TAR_FILE" /data/local/tmp/cacerts_2026.tar
 adb -s "${STB_IP}:5555" shell "su -c '
 set -e
 mount -o remount,rw /system
-tar -xf /sdcard/cacerts_2026.tar -C /system/etc/security/cacerts/
+if [ -x /system/xbin/busybox ]; then
+    /system/xbin/busybox tar -xf /data/local/tmp/cacerts_2026.tar -C /system/etc/security/cacerts/
+else
+    tar -xf /data/local/tmp/cacerts_2026.tar -C /system/etc/security/cacerts/
+fi
 chown -R 0:0 /system/etc/security/cacerts/
 chmod 644 /system/etc/security/cacerts/*
-rm -f /sdcard/cacerts_2026.tar
+rm -f /data/local/tmp/cacerts_2026.tar
 sync
 mount -o remount,ro /system
 '"

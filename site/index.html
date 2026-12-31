@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEX TV OS v1.0.0 — Custom Android TV OS for Legacy 1 GB RAM STBs</title>
+  <meta
+    name="description"
+    content="Turn a dusty 1 GB RAM ISP set-top box (ZTE ZXV10 B860H v1.1 / Amlogic S905X) into a fast, ad-free Android TV box. 13.1s cold boot, Kotlin Launcher & Settings, 336 KB static C root daemon, and 112 Mozilla Root CAs."
+  />
+  <meta name="theme-color" content="#070a10" />
+  <link rel="canonical" href="https://ardinal03.github.io/aextv/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="AEX TV OS v1.0.0 — Custom Android TV OS for Legacy 1 GB RAM STBs" />
+  <meta
+    property="og:description"
+    content="13.1s boot, 553-573 MB free RAM on 1 GB STBs, pure Kotlin + R8 Launcher & Settings, 336 KB static C aexsu daemon, and 112 up-to-date Mozilla Root CAs."
+  />
+  <meta property="og:url" content="https://ardinal03.github.io/aextv/" />
+  <meta property="og:image" content="https://ardinal03.github.io/aextv/assets/og-preview.png" />
+  <meta property="og:image:width" content="1280" />
+  <meta property="og:image:height" content="640" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="AEX TV OS v1.0.0 — by ardinal03" />
+  <meta
+    name="twitter:description"
+    content="Turn a dusty 1 GB RAM ISP set-top box into a fast, ad-free Android TV box."
+  />
+  <meta name="twitter:image" content="https://ardinal03.github.io/aextv/assets/og-preview.png" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "AEX TV OS",
+    "softwareVersion": "1.0.0",
+    "operatingSystem": "Android TV 6.0.1 (Amlogic S905X / ZTE B860H v1.1)",
+    "applicationCategory": "OperatingSystem",
+    "license": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+    "url": "https://ardinal03.github.io/aextv/",
+    "downloadUrl": "https://github.com/ardinal03/aextv/releases/latest",
+    "description": "Fast, ad-free custom Android TV OS built to revive legacy 1 GB RAM set-top boxes."
+  }
+  </script>
+</head>
+<body>
+  <div class="ambient-canvas" aria-hidden="true">
+    <span class="ambient-orb orb-1"></span>
+    <span class="ambient-orb orb-2"></span>
+    <div class="bg-dot-grid"></div>
+  </div>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a href="#" class="brand" aria-label="AEX TV OS Home">
+        <img src="assets/favicon.svg" alt="" class="brand-icon" width="34" height="34" />
+        <span class="brand-name">AEX TV OS <span class="brand-by">by AEX</span></span>
+      </a>
+
+      <nav class="nav-links" id="nav-links" aria-label="Primary">
+        <a href="#compare">Stock vs AEX</a>
+        <a href="#modules">Modules</a>
+        <a href="#suite">Zero-GMS Suite</a>
+        <a href="#build">Build</a>
+        <a href="#ecosystem">Ecosystem</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a class="btn btn-sm btn-primary" href="https://github.com/ardinal03/aextv/releases/latest" target="_blank" rel="noopener">Download v1.0.0</a>
+        <button type="button" class="menu-toggle" id="menu-toggle" aria-label="Toggle navigation menu" aria-expanded="false" aria-controls="nav-links">
+          <span class="menu-bar" aria-hidden="true"></span>
+          <span class="menu-bar" aria-hidden="true"></span>
+          <span class="menu-bar" aria-hidden="true"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow">
+            <span class="eyebrow-dot"></span>
+            <span>AEX ECOSYSTEM · v1.0.0 · ZTE B860H v1.1 (S905X · 1 GB RAM)</span>
+          </div>
+          <h1>Revive Your Dusty<br /><span class="accent">1 GB Set-Top Box.</span></h1>
+          <p class="hero-lead">
+            Strip out sluggish ISP middleware and turn a legacy <strong>ZTE ZXV10 B860H v1.1</strong>
+            into a fast, ad-free Android TV box. Boots to Home in <strong>13.1 seconds</strong>, keeps
+            <strong>553-573 MB</strong> of RAM free at idle, and ships Kotlin system apps, a
+            <code>336 KB</code> static C root daemon, and 112 current Mozilla Root CAs.
+          </p>
+
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="https://github.com/ardinal03/aextv/releases/latest" target="_blank" rel="noopener">Download Components</a>
+            <a class="btn btn-secondary" href="#compare">Compare Stock vs AEX</a>
+            <a class="btn btn-ghost" href="https://github.com/ardinal03/aextv" target="_blank" rel="noopener">View on GitHub</a>
+          </div>
+
+          <div class="hero-stats">
+            <div class="stat">
+              <span class="stat-val">13.1 s</span>
+              <span class="stat-label">Cold Boot</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val">~560 MB</span>
+              <span class="stat-label">Idle Free RAM</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val">336 KB</span>
+              <span class="stat-label">aexsud RSS</span>
+            </div>
+            <div class="stat">
+              <span class="stat-val">112 CAs</span>
+              <span class="stat-label">2026 HTTPS</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual">
+          <div class="preview-frame">
+            <img src="assets/og-preview.png" alt="AEX TV OS Overview and Measured B860H Metrics" width="640" height="320" />
+            <div class="preview-caption">
+              <span class="mono">B860H v1.1 · Amlogic S905X</span>
+              <span>·</span>
+              <span class="mono">Zero GMS · Zero Carrier Bloat</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Stock Carrier ROM vs AEX TV OS Explorer -->
+    <section class="section" id="compare">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">LIVE-VERIFIED ON ZTE B860H v1.1</span>
+          <h2>Stock Carrier ROM vs AEX TV OS</h2>
+          <p>
+            Toggle between the stock ISP firmware and live-measured AEX TV OS numbers on the exact
+            same 1 GB RAM Amlogic S905X hardware.
+          </p>
+        </div>
+
+        <div class="cmp-shell">
+          <div class="cmp-toggle" role="tablist" aria-label="Firmware Profile">
+            <button type="button" class="cmp-btn active" data-mode="aex" role="tab" aria-selected="true">AEX TV OS (Hardened)</button>
+            <button type="button" class="cmp-btn" data-mode="stock" role="tab" aria-selected="false">Stock ISP Firmware</button>
+          </div>
+
+          <div class="cmp-grid">
+            <div class="cmp-metric">
+              <span class="card-tag">COLD BOOT TO HOME</span>
+              <strong class="mono cmp-val" id="m-boot">13.1 s</strong>
+              <div class="meter"><span id="b-boot" style="width: 28%"></span></div>
+              <p id="d-boot">Solid #070a10 splash, sweeping bootanimation, zero carrier auth loop.</p>
+            </div>
+            <div class="cmp-metric">
+              <span class="card-tag">IDLE AVAILABLE RAM (904 MB TOTAL)</span>
+              <strong class="mono cmp-val" id="m-ram">560 MB free</strong>
+              <div class="meter"><span id="b-ram" style="width: 62%"></span></div>
+              <p id="d-ram">ro.config.low_ram=true, swappiness=80, 11 mobile-only services stripped.</p>
+            </div>
+            <div class="cmp-metric">
+              <span class="card-tag">SYSTEM HTTPS TRUST STORE</span>
+              <strong class="mono cmp-val" id="m-ca">112 Mozilla CAs</strong>
+              <div class="meter"><span id="b-ca" style="width: 96%"></span></div>
+              <p id="d-ca">ISRG Root X1/X2 &amp; GTS Root R1-R4 installed so modern streaming TLS works.</p>
+            </div>
+            <div class="cmp-metric">
+              <span class="card-tag">ROOT &amp; SYSTEM APPS</span>
+              <strong class="mono cmp-val" id="m-root">336 KB aexsud</strong>
+              <div class="meter"><span id="b-root" style="width: 12%"></span></div>
+              <p id="d-root">Static C daemon + pure-Kotlin R8 Launcher (~237 KB) &amp; Settings (~253 KB).</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Module Inspector -->
+    <section class="section section-alt" id="modules">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">OPEN-SOURCE SYSTEM STACK</span>
+          <h2>Inspect Each Component</h2>
+          <p>Zero AndroidX or Compose overhead on the OS shell itself, keeping RAM free for actual video playback.</p>
+        </div>
+
+        <div class="mod-tabs" role="tablist" aria-label="System Component">
+          <button type="button" class="mod-btn active" data-mod="launcher" role="tab" aria-selected="true">AEX Launcher v3.0</button>
+          <button type="button" class="mod-btn" data-mod="settings" role="tab" aria-selected="false">AEX Settings v3.0</button>
+          <button type="button" class="mod-btn" data-mod="aexsu" role="tab" aria-selected="false">AEX Root (aexsu v1.1)</button>
+          <button type="button" class="mod-btn" data-mod="rom" role="tab" aria-selected="false">B860H ROM &amp; OTA</button>
+        </div>
+
+        <div class="mod-panel">
+          <div class="mod-head">
+            <div>
+              <span class="card-tag" id="mod-kicker">COM.AEX.TV.LAUNCHER · PURE KOTLIN + R8</span>
+              <h3 id="mod-title">AEX Launcher v3.0 (~237 KB APK · 29 MB live PSS)</h3>
+            </div>
+            <span class="mod-pill mono" id="mod-pill">5 Activities</span>
+          </div>
+          <p id="mod-desc">
+            Fast 16:9 TV home screen with a lossless Bayer-dithered 1280x720 WebP backdrop (zero dark
+            banding on older TV panels) and a 3-tier RGB_565 BannerManager capped at 2.5 MB LRU RAM.
+          </p>
+          <ul class="mod-list" id="mod-list">
+            <li><code>LauncherActivity</code> &amp; <code>AllAppsActivity</code>: 4-column 16:9 cards, All/Recent/A-Z sorting, live remote shortcut triggers.</li>
+            <li><code>AppInfoActivity</code>: Open, Force Stop, Clear Cache, Uninstall modal, Pin to Home, and Auto-Boot toggles.</li>
+            <li><code>RamMonitorActivity</code>: Live <code>/proc/meminfo</code>, ZRAM, S905X SoC temp, and running app killer.</li>
+            <li><code>ApkInstallerActivity</code> &amp; <code>PowerMenuDialog</code>: Local <code>/sdcard</code>/USB APK sideload + Sleep/Restart/Power Off.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Zero-GMS TV Suite -->
+    <section class="section" id="suite">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">TESTED ON KERNEL 3.14.29 (ARMV7A)</span>
+          <h2>Live-Verified Zero-GMS TV App Suite</h2>
+          <p>
+            Every app wired into <code>build-rom.sh</code> and <code>loader.sh</code> v3 was audited
+            for real D-Pad usability and zero BoringSSL/getrandom crashes on Android 6.0.1.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <div class="card-tag">LIVE TV</div>
+            <h3>AEXTube</h3>
+            <p>6 MB client-only IPTV player (~60 MB foreground PSS, releases ExoPlayer on stop) with phone LAN QR upload.</p>
+          </article>
+          <article class="card">
+            <div class="card-tag">VIDEO</div>
+            <h3>SmartTube + Jellyfin TV</h3>
+            <p>SmartTube built-in with <code>libcronet</code> stripped + OkHttp seeded to avoid Android 6 crashes, alongside Jellyfin TV.</p>
+          </article>
+          <article class="card">
+            <div class="card-tag">UTILITIES</div>
+            <h3>LeanKey, Aptoide TV, Nova, Files, TV Bro</h3>
+            <p>Default TV D-Pad keyboard, native Leanback app store, hardware H.264 player, LAN FTP file manager, and TV browser.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Build -->
+    <section class="section section-alt" id="build">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">BUILD &amp; DEPLOY</span>
+          <h2>Compile Components or Push Live OTA</h2>
+          <p>Stock vendor <code>base/*.img</code> partitions stay strictly local and are never committed to Git.</p>
+        </div>
+
+        <div class="install-grid">
+          <div class="install-card">
+            <h3>1. Build Open-Source Components</h3>
+            <div class="code-box">
+              <button type="button" class="copy-btn" data-copy-target="code-build">Copy</button>
+              <pre><code id="code-build">bash scripts/build-aex-su.sh
+bash scripts/build-apps.sh</code></pre>
+            </div>
+          </div>
+          <div class="install-card">
+            <h3>2. Live Wi-Fi ADB OTA Deploy</h3>
+            <div class="code-box">
+              <button type="button" class="copy-btn" data-copy-target="code-ota">Copy</button>
+              <pre><code id="code-ota">bash scripts/deploy-ota.sh 192.168.1.10</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AEX Ecosystem -->
+    <section class="section" id="ecosystem">
+      <div class="container">
+        <div class="section-head">
+          <span class="section-kicker">AEX ECOSYSTEM</span>
+          <h2>More Local-First Tools by ardinal03</h2>
+          <p>Small, focused utilities for Ubuntu GNOME and Android that stay off the cloud and out of your way.</p>
+        </div>
+
+        <div class="eco-grid">
+          <a class="eco-card" href="https://ardinal03.github.io/aexdeck/" target="_blank" rel="noopener">
+            <span class="card-tag">CONTROL DECK · GO + KOTLIN</span>
+            <h3>AEXDeck</h3>
+            <p>Turn a spare Android phone or tablet into a local Wi-Fi control deck for Ubuntu GNOME.</p>
+          </a>
+          <a class="eco-card" href="https://ardinal03.github.io/aexfan/" target="_blank" rel="noopener">
+            <span class="card-tag">LINUX THERMAL · PYTHON + GTK4</span>
+            <h3>AEXFan</h3>
+            <p>Linear ACPI EC fan curves, thermal guard daemon, and native GTK4 dashboard for HP OMEN on Linux.</p>
+          </a>
+          <a class="eco-card" href="https://ardinal03.github.io/aexpack/" target="_blank" rel="noopener">
+            <span class="card-tag">UBUNTU CLEANUP · PYTHON + GTK4</span>
+            <h3>AEXPack</h3>
+            <p>Expose hidden Snap, APT, and Flatpak storage bloat on Ubuntu GNOME and clean it safely.</p>
+          </a>
+          <a class="eco-card" href="https://ardinal03.github.io/aextube/" target="_blank" rel="noopener">
+            <span class="card-tag">ANDROID TV · KOTLIN + MEDIA3</span>
+            <h3>AEXTube</h3>
+            <p>6 MB client-only IPTV player for Android TV and 1 GB RAM STBs with LAN QR playlist upload.</p>
+          </a>
+          <a class="eco-card eco-current" href="https://ardinal03.github.io/aextv/">
+            <span class="card-tag">THIS PROJECT · KOTLIN + C</span>
+            <h3>AEX TV OS</h3>
+            <p>Fast, ad-free custom Android TV OS built to revive legacy 1 GB RAM set-top boxes (ZTE B860H v1.1).</p>
+          </a>
+          <a class="eco-card" href="https://ardinal03.github.io/gekka/" target="_blank" rel="noopener">
+            <span class="card-tag">CAMERA STUDIO · KOTLIN + OPENGL</span>
+            <h3>Gekka</h3>
+            <p>100% offline film and digicam camera studio with 17 bundled 3D LUTs for Galaxy flagships.</p>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-brand">
+        <img src="assets/favicon.svg" alt="" width="24" height="24" />
+        <span><strong>AEX TV OS</strong> · GPL-3.0 · Copyright (c) 2026 <a class="inline-link" href="https://github.com/ardinal03" target="_blank" rel="noopener">ardinal03</a> (AEX Ecosystem)</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ardinal03/aextv" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ardinal03/aextv/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/ardinal03/aextv/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+        <a href="https://github.com/ardinal03/aextv/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>

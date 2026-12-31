@@ -16,6 +16,7 @@
   - `update identify` returns exit code `4` in U-Boot `0-7-0-16` stage — guard with `|| true`.
   - Send warmup `bulkcmd "echo 12345" || true` before `mwrite dtb` + `disk_initial 0`.
 - **Ext4 `/system` Headroom**: Always expand `system.img` by **+56 MB** after `resize2fs -M` so `/system` retains ~50+ MB free for OTA updates & CA certificates.
+- **Kernel `3.14.29` `armv8l` `getrandom()` Quirk**: Native libs that require Linux 3.17+ `getrandom()` without graceful fallback — including modern BoringSSL (`libcronet`, modern `libconscrypt_jni`) and modern Rust `std` (`hashmap_random_keys` in Stremio `libstremio_core_android.so`) — abort (`SIGABRT`) on Kernel `3.14.29 armv8l`. Always use standard Android/OkHttp/OpenSSL TLS backed by AEX's 2026 Mozilla Root CAs (`236` CAs); omit `libcronet` from SmartTube and avoid modern Conscrypt/Rust-core APKs (e.g., CloudStream v4.9.x, Stremio v1.6.12+).
 
 ## Amlogic Sysfs Interfaces (Used by AEX Settings)
 | Feature | Path / Property |

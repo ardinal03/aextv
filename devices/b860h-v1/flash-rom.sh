@@ -43,6 +43,6 @@ echo "[5/5] Formatting data/cache, setting U-Boot env (preserving USB burn hook)
 "$UPD" bulkcmd "setenv firstboot 1"
 "$UPD" bulkcmd "setenv irremote_update update 1000"
 "$UPD" bulkcmd "saveenv"
-"$UPD" bulkcmd "reset"
+"$UPD" bulkcmd "reset" || true
 
 echo "AEX_ROM_FLASH_OK!"

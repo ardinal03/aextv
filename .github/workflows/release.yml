@@ -1,0 +1,145 @@
+name: AEX TV OS Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag label (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  build-release:
+    name: Build aexsu & Kotlin R8 System APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Python Pillow & Kotlin compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil unzip curl
+          KOTLIN_VER="2.1.20"
+          curl -fsSL "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VER}/kotlin-compiler-${KOTLIN_VER}.zip" -o /tmp/kotlinc.zip
+          unzip -q /tmp/kotlinc.zip -d /tmp/kotlin
+          echo "KOTLIN_HOME=/tmp/kotlin/kotlinc" >> "$GITHUB_ENV"
+          echo "/tmp/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Android SDK platform & build-tools
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-36" "build-tools;35.0.0" >/dev/null
+
+      - name: Resolve release label
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG:-v1.0.0}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Validate shell scripts & Python tooling
+        run: |
+          bash -n scripts/*.sh devices/b860h-v1/*.sh
+          python3 -m py_compile assets/generate-branding.py
+
+      - name: Compile native static C aexsu
+        run: bash scripts/build-aex-su.sh
+
+      - name: Decode release keystore (if configured)
+        id: keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.AEXTV_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            (umask 077 && printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 --decode > "${RUNNER_TEMP}/aex-tv.jks")
+            echo "keystore_path=${RUNNER_TEMP}/aex-tv.jks" >> "$GITHUB_OUTPUT"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::AEXTV_KEYSTORE_BASE64 secret not set — signing with ephemeral debug key (draft release)."
+          fi
+
+      - name: Build R8 Kotlin APKs
+        env:
+          AEXTV_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          AEXTV_KEYSTORE_PASSWORD: ${{ secrets.AEXTV_KEYSTORE_PASSWORD }}
+          AEXTV_KEY_ALIAS: ${{ secrets.AEXTV_KEY_ALIAS }}
+          AEXTV_KEY_PASSWORD: ${{ secrets.AEXTV_KEY_PASSWORD }}
+        run: bash scripts/build-apps.sh
+
+      - name: Clean up temporary keystore
+        if: always() && steps.keystore.outputs.signed == 'true'
+        run: rm -f "${RUNNER_TEMP}/aex-tv.jks"
+
+      - name: Stage open-source release artifacts & SHA256SUMS.txt
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          mkdir -p release-dist
+          cp assets/out/AEXLauncher.apk "release-dist/AEXLauncher-v${VERSION}.apk"
+          cp assets/out/AEXSettings.apk "release-dist/AEXSettings-v${VERSION}.apk"
+          cp assets/out/aexsu "release-dist/aexsu-v${VERSION}-armv7a"
+          (cd release-dist && sha256sum -- * > SHA256SUMS.txt)
+          cat release-dist/SHA256SUMS.txt
+          ls -lh release-dist/
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: aextv-release-${{ steps.meta.outputs.tag }}
+          path: release-dist/
+          retention-days: 30
+
+      - name: Publish GitHub Release (on v* tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: "AEX TV OS ${{ steps.meta.outputs.tag }}"
+          generate_release_notes: true
+          draft: ${{ steps.keystore.outputs.signed != 'true' }}
+          files: |
+            release-dist/*.apk
+            release-dist/aexsu-*
+            release-dist/SHA256SUMS.txt
+          body: |
+            ## Open-Source Components (ZTE B860H v1.1 / Legacy Android 6 TV STBs)
+
+            - `AEXLauncher-v${{ steps.meta.outputs.version }}.apk` — Pure Kotlin + R8 TV Launcher (5 Activities)
+            - `AEXSettings-v${{ steps.meta.outputs.version }}.apk` — Pure Kotlin + R8 TV Settings (6-Tab shell)
+            - `aexsu-v${{ steps.meta.outputs.version }}-armv7a` — Statically-linked C root daemon (`SO_PEERCRED`)
+
+            Verify integrity:
+            ```bash
+            sha256sum -c SHA256SUMS.txt
+            ```
+
+            - **Live Showcase:** https://ardinal03.github.io/aextv/
+            - Full device ROM images are built locally from your own stock base dumps via `devices/b860h-v1/build-rom.sh`.

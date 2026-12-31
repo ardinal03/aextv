@@ -1,0 +1,42 @@
+name: Bug Report
+description: Report a bug in AEX Launcher, AEX Settings, aexsu root daemon, or B860H ROM scripts
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - AEX Launcher (com.aex.tv.launcher)
+        - AEX Settings (com.aex.tv.settings)
+        - AEX Root Daemon (aexsu / aexsud)
+        - ROM Builder / OTA Scripts (devices/b860h-v1 & scripts/)
+        - Root CA Bundle / HTTPS
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and expected behavior on the STB.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Boot B860H v1.1 ...
+        2. Navigate with D-Pad to ...
+        3. Observe ...
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: STB Hardware & Build Info
+      placeholder: "e.g. ZTE ZXV10 B860H v1.1 (Amlogic S905X, 1 GB RAM), AEX TV OS v1.0.0"

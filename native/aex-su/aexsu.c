@@ -31,21 +31,39 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#define AEX_SU_VERSION "AEX Root 1.0"
+#define AEX_SU_VERSION "AEX Root 1.1"
 #define SOCK_PATH      "/dev/aexsu.sock"
 #define PID_PATH       "/dev/aexsu.pid"
 #define POLICY_DIR     "/data/misc/aexsu"
 #define POLICY_PATH    "/data/misc/aexsu/policy"
 #define PKGS_LIST_PATH "/data/system/packages.list"
 #define MAX_CMD_LEN    8192
+#define MAX_WORKERS    8
+
+static volatile sig_atomic_t g_active_workers = 0;
+
+static void sigchld_reaper(int sig) {
+    (void)sig;
+    int saved_errno = errno;
+    while (waitpid(-1, NULL, WNOHANG) > 0) {
+        if (g_active_workers > 0) g_active_workers--;
+    }
+    errno = saved_errno;
+}
 
 static int read_policy(void) {
+    int fd = open(POLICY_PATH, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 1; /* Default: ADB & System Only */
     struct stat st;
-    if (lstat(POLICY_PATH, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0) {
-        return 1; /* Default: ADB & System Only */
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_uid != 0) {
+        close(fd);
+        return 1;
     }
-    FILE *f = fopen(POLICY_PATH, "r");
-    if (!f) return 1;
+    FILE *f = fdopen(fd, "r");
+    if (!f) {
+        close(fd);
+        return 1;
+    }
     int val = 1;
     if (fscanf(f, "%d", &val) != 1) val = 1;
     fclose(f);
@@ -54,13 +72,20 @@ static int read_policy(void) {
 }
 
 static int is_aex_os_uid(uid_t uid) {
-    /* Verify packages.list is a regular file owned by system (1000) or root (0) */
+    /* Open with O_NOFOLLOW + fstat() on the open fd to eliminate TOCTOU races */
+    int fd = open(PKGS_LIST_PATH, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return 0;
     struct stat st;
-    if (lstat(PKGS_LIST_PATH, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
-    if (st.st_uid != 0 && st.st_uid != 1000) return 0;
-
-    FILE *f = fopen(PKGS_LIST_PATH, "r");
-    if (!f) return 0;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) ||
+        (st.st_uid != 0 && st.st_uid != 1000)) {
+        close(fd);
+        return 0;
+    }
+    FILE *f = fdopen(fd, "r");
+    if (!f) {
+        close(fd);
+        return 0;
+    }
 
     char line[512];
     int match = 0;
@@ -125,16 +150,20 @@ static void handle_client(int cfd) {
     signal(SIGCHLD, SIG_DFL);
     signal(SIGPIPE, SIG_IGN);
 
-    /* Apply handshake timeout so stalled/malicious peers cannot hang worker processes */
+    /* Apply handshake & send timeouts so stalled peers cannot hang worker processes */
     struct timeval tv;
     tv.tv_sec = 5;
     tv.tv_usec = 0;
     (void)setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    (void)setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
 
     struct ucred cred;
     socklen_t clen = sizeof(cred);
     if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) < 0 ||
-        clen != sizeof(cred)) {
+        clen != sizeof(cred) || !is_allowed(cred.uid)) {
+        int32_t code = 126;
+        (void)send(cfd, &code, sizeof(code), MSG_DONTWAIT | MSG_NOSIGNAL);
+        close(cfd);
         _exit(126);
     }
 
@@ -191,16 +220,15 @@ static void handle_client(int cfd) {
         cmd[cmd_len] = '\0';
     }
 
-    /* Clear timeout after handshake so long-running commands complete normally */
+    /* Clear RCV timeout after handshake (keep SO_SNDTIMEO=5s for final exit-code write) */
     tv.tv_sec = 0;
     tv.tv_usec = 0;
     (void)setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
 
     if (!is_allowed(cred.uid)) {
-        const char *denied = "aexsu: permission denied\n";
-        (void)write(fds[2], denied, strlen(denied));
+        /* Never block writing to untrusted fds[2]; return 126 directly on control socket */
         int32_t code = 126;
-        (void)write_full(cfd, &code, sizeof(code));
+        (void)send(cfd, &code, sizeof(code), MSG_DONTWAIT | MSG_NOSIGNAL);
         for (int i = 0; i < 3; i++) close(fds[i]);
         free(cmd);
         close(cfd);
@@ -258,12 +286,30 @@ static void handle_client(int cfd) {
     _exit(0);
 }
 
+static int is_aexsu_process(pid_t pid) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%d/comm", (int)pid);
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    char comm[64];
+    ssize_t n = read(fd, comm, sizeof(comm) - 1);
+    close(fd);
+    if (n <= 0) return 0;
+    comm[n] = '\0';
+    return (strncmp(comm, "aexsu", 5) == 0);
+}
+
 static void stop_existing_daemon(void) {
-    FILE *pf = fopen(PID_PATH, "r");
-    if (!pf) return;
+    int fd = open(PID_PATH, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return;
+    FILE *pf = fdopen(fd, "r");
+    if (!pf) {
+        close(fd);
+        return;
+    }
     int old_pid = 0;
     if (fscanf(pf, "%d", &old_pid) == 1 && old_pid > 1 && old_pid != (int)getpid()) {
-        if (kill((pid_t)old_pid, SIGTERM) == 0) {
+        if (is_aexsu_process((pid_t)old_pid) && kill((pid_t)old_pid, SIGTERM) == 0) {
             for (int i = 0; i < 10; i++) {
                 usleep(50000);
                 if (kill((pid_t)old_pid, 0) != 0) break;
@@ -306,7 +352,12 @@ static int run_daemon(int replace_existing) {
     if (pid > 0) return 0;
     setsid();
 
-    signal(SIGCHLD, SIG_IGN);
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = sigchld_reaper;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = SA_RESTART | SA_NOCLDSTOP;
+    sigaction(SIGCHLD, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
     int devnull = open("/dev/null", O_RDWR);
@@ -340,6 +391,10 @@ static int run_daemon(int replace_existing) {
 
     write_pid_file();
 
+    sigset_t chld_mask, prev_mask;
+    sigemptyset(&chld_mask);
+    sigaddset(&chld_mask, SIGCHLD);
+
     for (;;) {
         int cfd = accept(sfd, NULL, NULL);
         if (cfd < 0) {
@@ -348,11 +403,36 @@ static int run_daemon(int replace_existing) {
             continue;
         }
         (void)fcntl(cfd, F_SETFD, FD_CLOEXEC);
+
+        /* Pre-fork SO_PEERCRED authorization & worker cap (anti fork-bomb on 1 GB STB) */
+        struct ucred cred;
+        socklen_t clen = sizeof(cred);
+        if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) < 0 ||
+            clen != sizeof(cred) || !is_allowed(cred.uid)) {
+            int32_t denied_code = 126;
+            (void)send(cfd, &denied_code, sizeof(denied_code), MSG_DONTWAIT | MSG_NOSIGNAL);
+            close(cfd);
+            continue;
+        }
+
+        sigprocmask(SIG_BLOCK, &chld_mask, &prev_mask);
+        if (g_active_workers >= MAX_WORKERS) {
+            sigprocmask(SIG_SETMASK, &prev_mask, NULL);
+            int32_t busy_code = 126;
+            (void)send(cfd, &busy_code, sizeof(busy_code), MSG_DONTWAIT | MSG_NOSIGNAL);
+            close(cfd);
+            continue;
+        }
+
         pid_t worker = fork();
         if (worker == 0) {
+            sigprocmask(SIG_SETMASK, &prev_mask, NULL);
             close(sfd);
             handle_client(cfd);
+        } else if (worker > 0) {
+            g_active_workers++;
         }
+        sigprocmask(SIG_SETMASK, &prev_mask, NULL);
         close(cfd);
     }
     return 0;
@@ -441,6 +521,9 @@ static int run_client(int argc, char **argv) {
     int32_t exit_code = 1;
     if (read_full(sfd, &exit_code, sizeof(exit_code)) != (ssize_t)sizeof(exit_code)) {
         exit_code = 1;
+    }
+    if (exit_code == 126) {
+        fprintf(stderr, "aexsu: permission denied\n");
     }
     close(sfd);
     return (int)exit_code;

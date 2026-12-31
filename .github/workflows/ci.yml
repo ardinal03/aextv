@@ -1,0 +1,59 @@
+name: AEX TV OS CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Validate Scripts, Compile aexsu & Build Kotlin R8 APKs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install Python Pillow & Kotlin compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends python3-pil unzip curl
+          KOTLIN_VER="2.1.20"
+          curl -fsSL "https://github.com/JetBrains/kotlin/releases/download/v${KOTLIN_VER}/kotlin-compiler-${KOTLIN_VER}.zip" -o /tmp/kotlinc.zip
+          unzip -q /tmp/kotlinc.zip -d /tmp/kotlin
+          echo "KOTLIN_HOME=/tmp/kotlin/kotlinc" >> "$GITHUB_ENV"
+          echo "/tmp/kotlin/kotlinc/bin" >> "$GITHUB_PATH"
+
+      - name: Ensure Android SDK platform & build-tools
+        run: |
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-36" "build-tools;35.0.0" >/dev/null
+
+      - name: Validate shell scripts & Python tooling
+        run: |
+          bash -n scripts/*.sh devices/b860h-v1/*.sh
+          python3 -m py_compile assets/generate-branding.py
+
+      - name: Compile native static C aexsu (ARMv7a API 23)
+        run: bash scripts/build-aex-su.sh
+
+      - name: Build & verify R8 Kotlin APKs (AEXLauncher & AEXSettings)
+        run: bash scripts/build-apps.sh

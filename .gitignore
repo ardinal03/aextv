@@ -17,3 +17,6 @@ tools/aml-flash-tool/
 *.png
 *.jpg
 !docs/*.png
+!site/assets/*.png
+__pycache__/
+*.pyc

@@ -1,0 +1,26 @@
+name: Feature Request
+description: Suggest a new TV launcher/settings feature, STB device profile, or system script improvement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What legacy STB or living-room TV pain point should AEX TV OS solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How should this work with 100% TV D-Pad navigation and 1 GB RAM constraints?
+    validations:
+      required: true
+
+  - type: textarea
+    id: hardware
+    attributes:
+      label: Target Hardware & Safety Impact
+      description: Mention SoC/STB model (if adding a device profile) and confirm bootloader/irremote safety.
