@@ -162,6 +162,9 @@ h1 { margin: 0 0 1.05rem; font-size: clamp(2.35rem, 4.4vw, 3.45rem); font-weight
 .eco-card { display: flex; flex-direction: column; gap: 0.45rem; padding: 1.4rem; border-radius: var(--radius-md); background: var(--surface); backdrop-filter: blur(16px); border: 1px solid var(--border-subtle); box-shadow: inset 0 1px 0 var(--border-specular); transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease; }
 .eco-card:hover { transform: translateY(-2px); border-color: var(--border-highlight); background: var(--surface-strong); }
 .eco-card.eco-current { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.08); }
+.eco-card.eco-featured { border-color: rgba(229, 169, 59, 0.56); background: linear-gradient(155deg, rgba(229, 169, 59, 0.14), rgba(12, 16, 26, 0.86)); box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42), 0 0 36px rgba(229, 169, 59, 0.12); }
+.eco-card.eco-featured:hover { border-color: rgba(245, 199, 107, 0.82); background: linear-gradient(155deg, rgba(229, 169, 59, 0.2), rgba(20, 27, 44, 0.92)); }
+.card-tag-amber { color: #f5c76b; }
 .eco-card h3 { margin: 0; font-size: 1.06rem; }
 .eco-card p { margin: 0; font-size: 0.87rem; color: var(--text-secondary); line-height: 1.55; }
 
